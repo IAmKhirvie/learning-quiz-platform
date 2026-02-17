@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+
+{% block title %}Student Dashboard{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <h1>My Dashboard</h1>
+    <a href="{{ url_for('student_progress') }}" class="btn btn-secondary">View My Progress</a>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ classes|length }}</div>
+        <div class="stat-label">Classes</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ available_quizzes|length }}</div>
+        <div class="stat-label">Available Quizzes</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ recent_attempts|selectattr('status', 'equalto', 'completed')|list|length }}</div>
+        <div class="stat-label">Completed</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Join Class -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Join a Class</h2>
+        </div>
+        <form method="POST" action="{{ url_for('join_class') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="flex gap-1">
+                <input type="text" name="join_code" class="form-input" placeholder="Enter join code" required style="text-transform: uppercase;">
+                <button type="submit" class="btn btn-primary">Join</button>
+            </div>
+        </form>
+
+        {% if classes %}
+            <h3 class="mt-2 mb-1" style="font-size: 1rem;">My Classes</h3>
+            <ul style="list-style: none; padding: 0; margin: 0;">
+                {% for class in classes %}
+                <li style="padding: 0.5rem 0; border-bottom: 1px solid var(--gray-200);">
+                    <button type="button"
+                            class="class-select-btn"
+                            data-class-id="{{ class.id }}"
+                            data-class-name="{{ class.name }}"
+                            style="background: none; border: none; padding: 0; cursor: pointer; text-align: left; width: 100%;">
+                        <span style="color: var(--primary); font-weight: 500;">{{ class.name }}</span>
+                        <span style="color: var(--gray-500);">({{ class.teacher.name }})</span>
+                        <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ class.quizzes.filter_by(is_published=True).count() }} quizzes</span>
+                    </button>
+                </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </div>
+
+    <!-- Available Quizzes -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Available Quizzes</h2>
+            <span id="selected-class-name" style="font-size: 0.875rem; color: var(--gray-500);"></span>
+        </div>
+
+        <!-- Default state: Select a class -->
+        <div id="select-class-prompt" class="empty-state">
+            <p>Select a class to see available quizzes.</p>
+        </div>
+
+        <!-- Quiz list container (hidden by default) -->
+        <div id="quiz-list" style="display: none;">
+            {% for quiz in available_quizzes %}
+            {% set is_completed = quiz.id in completed_quiz_ids %}
+            <div class="quiz-item" data-class-id="{{ quiz.class_id }}" style="padding: 1rem; border: 1px solid var(--gray-200); border-radius: 8px; margin-bottom: 0.75rem; display: none;">
+                <div class="flex flex-between flex-center">
+                    <div>
+                        <strong>{{ quiz.title }}</strong>
+                        <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ quiz.quiz_type }}</span>
+                        {% if is_completed %}
+                            <span class="badge badge-success" style="margin-left: 0.25rem;">Completed</span>
+                        {% endif %}
+                    </div>
+                    <form method="POST" action="{{ url_for('start_quiz', quiz_id=quiz.id) }}" style="margin: 0;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        {% if is_completed %}
+                            <button type="submit" class="btn btn-sm btn-secondary">Retry</button>
+                        {% else %}
+                            <button type="submit" class="btn btn-sm btn-primary">Start</button>
+                        {% endif %}
+                    </form>
+                </div>
+                {% if quiz.description %}
+                    <p style="color: var(--gray-500); font-size: 0.875rem; margin-top: 0.5rem;">{{ quiz.description }}</p>
+                {% endif %}
+                <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.5rem;">
+                    {{ quiz.questions.count() }} questions
+                    {% if quiz.time_limit %} | {{ quiz.time_limit // 60 }} min{% endif %}
+                    {% if quiz.show_hints %} | Hints available{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            <!-- No quizzes message (shown when class has no quizzes) -->
+            <div id="no-quizzes-message" class="empty-state" style="display: none;">
+                <p>No quizzes available in this class yet.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Attempts -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Recent Attempts</h2>
+    </div>
+
+    {% if recent_attempts %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Quiz</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for attempt in recent_attempts %}
+                <tr>
+                    <td>{{ attempt.quiz.title }}</td>
+                    <td>
+                        {% if attempt.score is not none and attempt.max_score %}
+                            {{ attempt.score }}/{{ attempt.max_score }}
+                            ({{ ((attempt.score / attempt.max_score) * 100)|round(1) }}%)
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge badge-{% if attempt.status == 'completed' %}success{% elif attempt.status == 'in_progress' %}warning{% else %}danger{% endif %}">
+                            {{ attempt.status }}
+                        </span>
+                    </td>
+                    <td>{{ attempt.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>
+                        {% if attempt.status == 'in_progress' %}
+                            <a href="{{ url_for('take_quiz', attempt_id=attempt.id) }}" class="btn btn-sm btn-primary">Continue</a>
+                        {% else %}
+                            <a href="{{ url_for('view_attempt', attempt_id=attempt.id) }}" class="btn btn-sm btn-secondary">View</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="empty-state">
+            <p>No quiz attempts yet.</p>
+        </div>
+    {% endif %}
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const classButtons = document.querySelectorAll('.class-select-btn');
+    const selectPrompt = document.getElementById('select-class-prompt');
+    const quizList = document.getElementById('quiz-list');
+    const quizItems = document.querySelectorAll('.quiz-item');
+    const noQuizzesMsg = document.getElementById('no-quizzes-message');
+    const selectedClassName = document.getElementById('selected-class-name');
+
+    let activeClassId = null;
+
+    classButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            const classId = this.dataset.classId;
+            const className = this.dataset.className;
+
+            // Update active state styling
+            classButtons.forEach(b => {
+                b.closest('li').style.background = '';
+            });
+            this.closest('li').style.background = 'var(--gray-100)';
+
+            // Hide select prompt, show quiz list
+            selectPrompt.style.display = 'none';
+            quizList.style.display = 'block';
+
+            // Update header with selected class name
+            selectedClassName.textContent = '- ' + className;
+
+            // Filter quizzes by class
+            let visibleCount = 0;
+            quizItems.forEach(item => {
+                if (item.dataset.classId === classId) {
+                    item.style.display = 'block';
+                    visibleCount++;
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+
+            // Show/hide no quizzes message
+            noQuizzesMsg.style.display = visibleCount === 0 ? 'block' : 'none';
+
+            activeClassId = classId;
+        });
+    });
+});
+</script>
+{% endblock %}

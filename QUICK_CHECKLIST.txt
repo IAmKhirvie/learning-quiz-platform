@@ -1,0 +1,55 @@
+╔══════════════════════════════════════════════════════════╗
+║  🎯 QUICK SETUP CHECKLIST FOR ican-lqp.ml              ║
+╚══════════════════════════════════════════════════════════╝
+
+□ Step 1: Register Domain (5 min)
+  → Go to: https://www.freenom.com
+  → Search: ican-lqp
+  → Get: ican-lqp.ml (12 months FREE)
+  → Create account & confirm
+
+□ Step 2: Add to Cloudflare (5 min)
+  → Go to: https://dash.cloudflare.com
+  → Add site: ican-lqp.ml
+  → Choose: Free plan
+  → Copy nameservers (write them down!)
+
+□ Step 3: Update Nameservers (2 min)
+  → Go to: https://my.freenom.com
+  → My Domains → Manage ican-lqp.ml
+  → Management Tools → Nameservers
+  → Use custom → Paste Cloudflare nameservers
+  → Wait 10-30 minutes ☕
+
+□ Step 4: Run Setup Script (2 min)
+  → Command: ./setup_free_tunnel.sh
+  → Choose: Option 2
+  → Authenticate with Cloudflare
+  → Domain: ican-lqp.ml
+  → Note the tunnel ID!
+
+□ Step 5: Add DNS Records (2 min)
+  → Cloudflare → ican-lqp.ml → DNS
+  → Add CNAME: @ → <tunnel-id>.cfargotunnel.com
+  → Add CNAME: www → <tunnel-id>.cfargotunnel.com
+  → Proxy: ON (orange cloud)
+
+□ Step 6: Start Your App! (30 sec)
+  → Command: ./start_named_tunnel.sh
+  → Visit: https://ican-lqp.ml
+  → 🎉 YOU'RE LIVE!
+
+═══════════════════════════════════════════════════════════
+
+Total Time: ~20 minutes
+Total Cost: $0.00 (100% FREE!)
+
+Your URL: https://ican-lqp.ml
+
+═══════════════════════════════════════════════════════════
+
+Full Guide: SETUP_ican-lqp.ml.md
+Troubleshooting: See guide above
+Help: Run script, it guides you through everything!
+
+START NOW → ./setup_free_tunnel.sh (choose Option 2)

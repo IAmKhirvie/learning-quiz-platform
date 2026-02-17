@@ -1,0 +1,70 @@
+╔══════════════════════════════════════════════════════════╗
+║  ✅ CORRECT SETUP FOR ican-lqp.mooo.com                ║
+║  (Skip Cloudflare "Add Site" - Not Needed!)            ║
+╚══════════════════════════════════════════════════════════╝
+
+IMPORTANT: With afraid.org, you DON'T add the domain to 
+Cloudflare! You manage DNS at afraid.org directly.
+
+═══════════════════════════════════════════════════════════
+
+STEP 1: Get Subdomain at afraid.org (5 min)
+→ Go to: https://freedns.afraid.org/signup/
+→ Create account → Activate → Login
+→ Click "Subdomains" → "Add"
+→ Subdomain: ican-lqp
+→ Domain: mooo.com
+→ Type: A
+→ Destination: 1.1.1.1
+→ Save!
+→ You have: ican-lqp.mooo.com ✅
+
+STEP 2: Authenticate Cloudflare (1 min)
+→ Command: cloudflared tunnel login
+→ Browser opens → Login → Authorize
+→ Certificate saved ✅
+
+STEP 3: Create Tunnel (1 min)
+→ Command: cloudflared tunnel create ican-lqp
+→ COPY THE TUNNEL ID!
+→ Example: abc12345-1234-5678-90ab-cdef12345678
+→ Tunnel created ✅
+
+STEP 4: Update DNS at afraid.org (2 min)
+→ Go to: https://freedns.afraid.org
+→ Click "Subdomains" → Edit ican-lqp.mooo.com
+→ Change Type to: CNAME
+→ Destination: <tunnel-id>.cfargotunnel.com
+→ Example: abc12345-1234-5678-90ab-cdef12345678.cfargotunnel.com
+→ Save!
+→ Wait 5 minutes ✅
+
+STEP 5: Run Automated Setup (30 sec)
+→ Command: ./setup_afraid_tunnel.sh
+→ Enter your tunnel ID when prompted
+→ Enter your subdomain: ican-lqp.mooo.com
+→ Script creates config files ✅
+
+STEP 6: Launch! (30 sec)
+→ Command: ./start_tunnel.sh
+→ Visit: https://ican-lqp.mooo.com
+→ 🎉 LIVE!
+
+═══════════════════════════════════════════════════════════
+
+WHY NO CLOUDFLARE "ADD SITE"?
+
+✅ Cloudflare "Add Site" = For domains YOU OWN
+   (example.com, yourdomain.com)
+
+❌ NOT for subdomains from other services
+   (ican-lqp.mooo.com is a subdomain of mooo.com)
+
+✅ Solution: Manage DNS at afraid.org
+   Point CNAME to your Cloudflare tunnel
+   Works perfectly!
+
+═══════════════════════════════════════════════════════════
+
+Full Guide: AFRAID_SIMPLIFIED.md
+Next: Run ./setup_afraid_tunnel.sh after Steps 1-4!

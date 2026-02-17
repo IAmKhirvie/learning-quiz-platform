@@ -1,0 +1,361 @@
+{% extends 'base.html' %}
+
+{% block title %}Class Analytics - {{ class_obj.name }}{% endblock %}
+
+{% block content %}
+<div class="container">
+    <div class="page-header">
+        <h1>Learning Analytics: {{ class_obj.name }}</h1>
+        <p class="text-muted">Grade Level: {{ class_obj.grade_level or 'Not specified' }} | Students: {{ analytics.class_info.student_count }}</p>
+    </div>
+
+    <!-- Export Options -->
+    <div class="card mb-4">
+        <div class="card-body d-flex gap-2">
+            <a href="{{ url_for('export_class_data', class_id=class_obj.id, format='json') }}" class="btn btn-outline-primary">
+                Export JSON
+            </a>
+            <a href="{{ url_for('export_class_data', class_id=class_obj.id, format='csv') }}" class="btn btn-outline-primary">
+                Export CSV
+            </a>
+            <button onclick="generateAIInsights()" class="btn btn-primary" id="ai-btn">
+                Generate AI Insights
+            </button>
+        </div>
+    </div>
+
+    <!-- AI Insights Section (hidden by default) -->
+    <div class="card mb-4" id="ai-insights-card" style="display: none;">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">AI-Powered Insights</h5>
+        </div>
+        <div class="card-body">
+            <div id="ai-loading" style="display: none;">
+                <div class="d-flex align-items-center">
+                    <div class="spinner-border spinner-border-sm me-2"></div>
+                    Analyzing learning behavior data...
+                </div>
+            </div>
+            <pre id="ai-content" style="white-space: pre-wrap; font-family: inherit;"></pre>
+        </div>
+    </div>
+
+    <!-- Problem Solving Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Problem-Solving Records</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3 text-center">
+                    <h2 class="text-primary">{{ analytics.problem_solving.overall_accuracy }}%</h2>
+                    <p class="text-muted">Overall Accuracy</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.problem_solving.total_questions_answered }}</h2>
+                    <p class="text-muted">Questions Answered</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.problem_solving.avg_time_per_question }}s</h2>
+                    <p class="text-muted">Avg Time/Question</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.problem_solving.total_time_spent_minutes }} min</h2>
+                    <p class="text-muted">Total Time Spent</p>
+                </div>
+            </div>
+
+            {% if analytics.problem_solving.by_difficulty %}
+            <h6 class="mt-4">Performance by Difficulty Level</h6>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Difficulty</th>
+                            <th>Accuracy</th>
+                            <th>Avg Time</th>
+                            <th>Questions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for level, data in analytics.problem_solving.by_difficulty.items() %}
+                        <tr>
+                            <td>Level {{ level }}</td>
+                            <td>{{ data.accuracy }}%</td>
+                            <td>{{ data.avg_time }}s</td>
+                            <td>{{ data.total_questions }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if analytics.problem_solving.by_question_type %}
+            <h6 class="mt-4">Performance by Question Type</h6>
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Type</th>
+                            <th>Accuracy</th>
+                            <th>Questions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for qtype, data in analytics.problem_solving.by_question_type.items() %}
+                        <tr>
+                            <td>{{ qtype.replace('_', ' ').title() }}</td>
+                            <td>{{ data.accuracy }}%</td>
+                            <td>{{ data.total_questions }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Hint Usage Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Hint Usage and Step-by-Step Attempts</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.hint_usage.total_hints_requested or 0 }}</h2>
+                    <p class="text-muted">Total Hints Requested</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.hint_usage.students_using_hints or 0 }}</h2>
+                    <p class="text-muted">Students Using Hints</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.hint_usage.success_rate_after_hints or 0 }}%</h2>
+                    <p class="text-muted">Success After Hints</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <span class="badge bg-{{ 'danger' if analytics.hint_usage.hint_dependency_indicator == 'High' else 'warning' if analytics.hint_usage.hint_dependency_indicator == 'Moderate' else 'success' }} fs-6">
+                        {{ analytics.hint_usage.hint_dependency_indicator or 'Low' }}
+                    </span>
+                    <p class="text-muted">Hint Dependency</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Retry Patterns Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Retry Patterns and Persistence</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-4 text-center">
+                    <h2>{{ analytics.retry_patterns.total_answer_changes or 0 }}</h2>
+                    <p class="text-muted">Answer Changes</p>
+                </div>
+                <div class="col-md-4 text-center">
+                    <h2>{{ analytics.retry_patterns.self_correction_rate or 0 }}%</h2>
+                    <p class="text-muted">Self-Correction Rate</p>
+                </div>
+                <div class="col-md-4 text-center">
+                    <h2>{{ analytics.persistence_metrics.avg_persistence_score or 0 }}%</h2>
+                    <p class="text-muted">Avg Persistence Score</p>
+                </div>
+            </div>
+            <div class="row mt-3">
+                <div class="col-md-4 text-center">
+                    <span class="badge bg-success">{{ analytics.persistence_metrics.high_persistence_students or 0 }}</span>
+                    <p class="text-muted">High Persistence</p>
+                </div>
+                <div class="col-md-4 text-center">
+                    <span class="badge bg-warning">{{ analytics.persistence_metrics.moderate_persistence_students or 0 }}</span>
+                    <p class="text-muted">Moderate</p>
+                </div>
+                <div class="col-md-4 text-center">
+                    <span class="badge bg-danger">{{ analytics.persistence_metrics.low_persistence_students or 0 }}</span>
+                    <p class="text-muted">Needs Improvement</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Common Mistakes Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Common Mistakes and Misconceptions</h5>
+        </div>
+        <div class="card-body">
+            {% if analytics.common_mistakes.challenging_concepts %}
+            <h6>Challenging Concepts</h6>
+            <ul>
+                {% for concept in analytics.common_mistakes.challenging_concepts %}
+                <li><strong>{{ concept.concept }}</strong> - {{ concept.mistake_count }} mistakes</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            {% if analytics.common_mistakes.most_missed_questions %}
+            <h6 class="mt-3">Most Missed Questions</h6>
+            <ul>
+                {% for q in analytics.common_mistakes.most_missed_questions %}
+                <li>{{ q.sample_question }}... ({{ q.miss_count }} students missed)</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Concept Transfer Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Concept Mastery and Transfer</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                {% if analytics.concept_transfer.strongest_concepts %}
+                <div class="col-md-6">
+                    <h6 class="text-success">Strongest Concepts</h6>
+                    <ul class="list-group list-group-flush">
+                        {% for c in analytics.concept_transfer.strongest_concepts %}
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span>{{ c.concept }}</span>
+                            <span class="badge bg-success">{{ c.avg_mastery }}%</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if analytics.concept_transfer.weakest_concepts %}
+                <div class="col-md-6">
+                    <h6 class="text-danger">Concepts Needing Attention</h6>
+                    <ul class="list-group list-group-flush">
+                        {% for c in analytics.concept_transfer.weakest_concepts %}
+                        <li class="list-group-item d-flex justify-content-between">
+                            <span>{{ c.concept }}</span>
+                            <span class="badge bg-danger">{{ c.avg_mastery }}%</span>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Contextual Information Section -->
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Contextual Information</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.contextual_insights.total_attempts or 0 }}</h2>
+                    <p class="text-muted">Total Attempts</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.contextual_insights.completion_rate or 0 }}%</h2>
+                    <p class="text-muted">Completion Rate</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.contextual_insights.avg_duration_minutes or 0 }} min</h2>
+                    <p class="text-muted">Avg Duration</p>
+                </div>
+                <div class="col-md-3 text-center">
+                    <h2>{{ analytics.contextual_insights.most_active_time or 'N/A' }}</h2>
+                    <p class="text-muted">Most Active Time</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Rankings Section -->
+    {% if analytics.student_rankings %}
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5 class="mb-0">Student Performance Rankings</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Rank</th>
+                            <th>Student</th>
+                            <th>Avg Score</th>
+                            <th>Quizzes Completed</th>
+                            <th>Total Points</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for student in analytics.student_rankings %}
+                        <tr>
+                            <td>{{ student.rank }}</td>
+                            <td>{{ student.student_name }}</td>
+                            <td>{{ student.avg_score }}%</td>
+                            <td>{{ student.quizzes_completed }}</td>
+                            <td>{{ student.total_points }}</td>
+                            <td>
+                                <a href="{{ url_for('student_profile', student_id=student.student_id) }}" class="btn btn-sm btn-outline-primary">
+                                    View Profile
+                                </a>
+                                <a href="{{ url_for('export_student_data', student_id=student.student_id, format='json') }}" class="btn btn-sm btn-outline-secondary">
+                                    Export
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="mb-4">
+        <a href="{{ url_for('view_class', class_id=class_obj.id) }}" class="btn btn-secondary">Back to Class</a>
+    </div>
+</div>
+
+<script>
+async function generateAIInsights() {
+    const btn = document.getElementById('ai-btn');
+    const card = document.getElementById('ai-insights-card');
+    const loading = document.getElementById('ai-loading');
+    const content = document.getElementById('ai-content');
+
+    btn.disabled = true;
+    btn.textContent = 'Generating...';
+    card.style.display = 'block';
+    loading.style.display = 'block';
+    content.textContent = '';
+
+    try {
+        const response = await fetch('/api/class/{{ class_obj.id }}/analytics/ai');
+        const data = await response.json();
+
+        loading.style.display = 'none';
+
+        if (data.ai_analysis) {
+            content.textContent = data.ai_analysis;
+        } else if (data.error) {
+            content.textContent = 'AI analysis unavailable: ' + data.error;
+        } else {
+            content.textContent = 'No AI insights available.';
+        }
+    } catch (error) {
+        loading.style.display = 'none';
+        content.textContent = 'Error generating insights: ' + error.message;
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Generate AI Insights';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,406 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ student.name }} - Student Profile{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>{{ student.name }}</h1>
+        <p style="color: var(--gray-500);">
+            {{ student.email }}
+            {% if student.student_id %}
+                <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ student.student_id }}</span>
+            {% endif %}
+        </p>
+    </div>
+    <div class="flex gap-1">
+        <a href="{{ url_for('download_student_report_pdf', student_id=student.id) }}" class="btn btn-primary">Download Report (PDF)</a>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<!-- Learning Behavior Summary -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ attempts|length }}</div>
+        <div class="stat-label">Quiz Attempts</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% set completed = attempts|selectattr('status', 'equalto', 'completed')|list %}
+            {% if completed %}
+                {{ ((completed|sum(attribute='score')) / (completed|sum(attribute='max_score')) * 100)|round(1) }}%
+            {% else %}
+                N/A
+            {% endif %}
+        </div>
+        <div class="stat-label">Average Score</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ behavior_events|selectattr('event_type', 'equalto', 'hint_requested')|list|length }}</div>
+        <div class="stat-label">Hints Used</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ behavior_events|selectattr('event_type', 'equalto', 'retry_attempt')|list|length }}</div>
+        <div class="stat-label">Retries</div>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Concept Mastery -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Concept Mastery</h2>
+        </div>
+
+        {% if mastery_data %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Concept</th>
+                        <th>Correct</th>
+                        <th>Total</th>
+                        <th>Mastery</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for m in mastery_data|sort(attribute='mastery_score', reverse=true) %}
+                    <tr>
+                        <td>{{ m.concept_tag }}</td>
+                        <td>{{ m.correct_count }}</td>
+                        <td>{{ m.total_count }}</td>
+                        <td>
+                            <div class="progress-bar" style="width: 100px;">
+                                <div class="progress-fill" style="width: {{ (m.mastery_score * 100)|round }}%; background: {% if m.mastery_score >= 0.8 %}var(--secondary){% elif m.mastery_score >= 0.5 %}var(--warning){% else %}var(--danger){% endif %};"></div>
+                            </div>
+                            <span style="font-size: 0.75rem; margin-left: 0.5rem;">{{ (m.mastery_score * 100)|round }}%</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No concept mastery data yet.</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Recent Attempts -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Recent Attempts</h2>
+        </div>
+
+        {% if attempts %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Quiz</th>
+                        <th>Score</th>
+                        <th>Status</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for attempt in attempts[:10] %}
+                    <tr>
+                        <td>{{ attempt.quiz.title }}</td>
+                        <td>
+                            {% if attempt.score is not none %}
+                                {{ attempt.score }}/{{ attempt.max_score }}
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge badge-{% if attempt.status == 'completed' %}success{% elif attempt.status == 'in_progress' %}warning{% else %}danger{% endif %}">
+                                {{ attempt.status }}
+                            </span>
+                        </td>
+                        <td>{{ attempt.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No attempts yet.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Learning Behavior Analysis (for Interviewers) -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title" style="color: var(--primary);">
+            <span style="margin-right: 0.5rem;">📊</span>
+            Learning Behavior Analysis
+        </h2>
+        <p style="font-size: 0.875rem; color: var(--primary-light); margin-top: 0.25rem;">Interview preparation data</p>
+    </div>
+
+    <div style="padding: 1.5rem;">
+        {% set hint_events = behavior_events|selectattr('event_type', 'equalto', 'hint_requested')|list %}
+        {% set focus_lost_events = behavior_events|selectattr('event_type', 'equalto', 'focus_lost')|list %}
+        {% set pause_events = behavior_events|selectattr('event_type', 'equalto', 'pause_detected')|list %}
+        {% set answer_changed_events = behavior_events|selectattr('event_type', 'equalto', 'answer_changed')|list %}
+
+        <!-- Key Metrics -->
+        <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--warning);">{{ hint_events|length }}</div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Hints Requested</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--danger);">{{ focus_lost_events|length }}</div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Focus Lost</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);">{{ answer_changed_events|length }}</div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Answer Changes</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--secondary);">{{ pause_events|length }}</div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Long Pauses</div>
+            </div>
+        </div>
+
+        <!-- Behavior Insights -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+            <!-- Problem-Solving Style -->
+            <div style="padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <h4 style="margin-bottom: 0.75rem; color: var(--text-primary);">🧠 Problem-Solving Style</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                    {% if hint_events|length == 0 %}
+                        <li style="color: var(--secondary);">Independent learner - doesn't rely on hints</li>
+                    {% elif hint_events|length <= 3 %}
+                        <li>Occasionally seeks guidance when stuck</li>
+                    {% else %}
+                        <li style="color: var(--warning);">Frequently uses hints - may need more foundational support</li>
+                    {% endif %}
+
+                    {% if answer_changed_events|length == 0 %}
+                        <li>Confident in initial answers</li>
+                    {% elif answer_changed_events|length <= 5 %}
+                        <li>Reviews and revises thoughtfully</li>
+                    {% else %}
+                        <li style="color: var(--warning);">Frequently changes answers - may indicate uncertainty</li>
+                    {% endif %}
+
+                    {% if pause_events|length > 3 %}
+                        <li>Takes time to think through problems carefully</li>
+                    {% endif %}
+                </ul>
+            </div>
+
+            <!-- Focus & Engagement -->
+            <div style="padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <h4 style="margin-bottom: 0.75rem; color: var(--text-primary);">🎯 Focus & Engagement</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                    {% if focus_lost_events|length == 0 %}
+                        <li style="color: var(--secondary);">Excellent focus - stayed on task throughout</li>
+                    {% elif focus_lost_events|length <= 2 %}
+                        <li>Good focus with minimal distractions</li>
+                    {% else %}
+                        <li style="color: var(--warning);">Frequent distractions - lost focus {{ focus_lost_events|length }} times</li>
+                    {% endif %}
+
+                    {% set completed = attempts|selectattr('status', 'equalto', 'completed')|list %}
+                    {% if completed|length > 0 %}
+                        <li>Completed {{ completed|length }} quiz(es) - shows persistence</li>
+                    {% endif %}
+
+                    {% if attempts|length > 1 %}
+                        <li>Made {{ attempts|length }} attempts - demonstrates determination</li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
+
+        <!-- Interview Recommendations -->
+        <div style="margin-top: 1rem; padding: 1rem; background: var(--bg-secondary); border: 1px solid var(--warning); border-radius: 8px;">
+            <h4 style="color: var(--warning); margin-bottom: 0.5rem;">💡 Interview Recommendations</h4>
+            <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                {% if hint_events|length > 5 %}
+                    <li>Start with foundational questions to assess base knowledge</li>
+                {% endif %}
+                {% if focus_lost_events|length > 3 %}
+                    <li>Keep interview segments short to maintain engagement</li>
+                {% endif %}
+                {% if answer_changed_events|length > 5 %}
+                    <li>Ask follow-up questions to understand reasoning process</li>
+                {% endif %}
+                {% if hint_events|length <= 2 and focus_lost_events|length <= 1 %}
+                    <li>Can proceed with challenging conceptual questions</li>
+                {% endif %}
+                <li>Review weak concepts from mastery data above</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<!-- Classroom Behavior (ICAN Ontology Integration) -->
+{% if classroom_summary and classroom_summary.total_sessions is defined and classroom_summary.total_sessions > 0 %}
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title" style="color: var(--secondary);">
+            <span style="margin-right: 0.5rem;">&#x1F3EB;</span>
+            Classroom Behavior Observation
+        </h2>
+        <p style="font-size: 0.875rem; color: var(--text-secondary); margin-top: 0.25rem;">
+            Data from classroom monitoring system ({{ classroom_summary.total_sessions }} session{{ 's' if classroom_summary.total_sessions != 1 else '' }})
+        </p>
+    </div>
+
+    <div style="padding: 1.5rem;">
+        <!-- Engagement & Attention Scores -->
+        <div class="stats-grid" style="grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: {% if classroom_summary.avg_engagement and classroom_summary.avg_engagement >= 70 %}var(--secondary){% elif classroom_summary.avg_engagement and classroom_summary.avg_engagement >= 40 %}var(--warning){% else %}var(--danger){% endif %};">
+                    {{ classroom_summary.avg_engagement|round(0)|int if classroom_summary.avg_engagement else 'N/A' }}
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Avg Engagement</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: {% if classroom_summary.avg_attention and classroom_summary.avg_attention >= 70 %}var(--secondary){% elif classroom_summary.avg_attention and classroom_summary.avg_attention >= 40 %}var(--warning){% else %}var(--danger){% endif %};">
+                    {{ classroom_summary.avg_attention|round(0)|int if classroom_summary.avg_attention else 'N/A' }}
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Avg Attention</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);">
+                    {{ classroom_summary.total_participation }}
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Participation Events</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 10px; box-shadow: 0 2px 4px var(--shadow-color);">
+                <div style="font-size: 2rem; font-weight: 700; color: {% if classroom_summary.total_distraction <= 3 %}var(--secondary){% elif classroom_summary.total_distraction <= 8 %}var(--warning){% else %}var(--danger){% endif %};">
+                    {{ classroom_summary.total_distraction }}
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Distraction Events</div>
+            </div>
+        </div>
+
+        <!-- Behavior Breakdown -->
+        {% if classroom_summary.aggregated_behavior_durations %}
+        <div style="margin-bottom: 1.5rem;">
+            <h4 style="margin-bottom: 0.75rem; color: var(--text-primary);">Behavior Time Breakdown</h4>
+            {% set total_dur = classroom_summary.aggregated_behavior_durations.values()|sum %}
+            {% if total_dur > 0 %}
+            {% for behavior, duration in classroom_summary.aggregated_behavior_durations|dictsort(by='value', reverse=true) %}
+            {% if duration > 0 %}
+            <div style="display: flex; align-items: center; margin-bottom: 0.4rem;">
+                <span style="width: 120px; font-size: 0.85rem; color: var(--text-secondary);">{{ behavior|replace('_', ' ')|title }}</span>
+                <div style="flex: 1; height: 20px; background: var(--bg-secondary); border-radius: 4px; overflow: hidden; margin: 0 0.75rem;">
+                    <div style="height: 100%; width: {{ (duration / total_dur * 100)|round(1) }}%; background: {% if behavior in ['reading', 'writing', 'listening', 'hand_raising'] %}var(--secondary){% elif behavior in ['using_phone', 'sleeping', 'bored', 'distracted'] %}var(--danger){% else %}var(--primary){% endif %}; border-radius: 4px;"></div>
+                </div>
+                <span style="width: 80px; text-align: right; font-size: 0.8rem; color: var(--text-secondary);">{{ (duration / 60)|round(1) }}m</span>
+            </div>
+            {% endif %}
+            {% endfor %}
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Correlation with Quiz Performance -->
+        {% if classroom_correlation and classroom_correlation.correlation is not none %}
+        <div style="padding: 1rem; background: var(--bg-secondary); border: 1px solid {% if classroom_correlation.correlation > 0.3 %}var(--secondary){% elif classroom_correlation.correlation > -0.3 %}var(--warning){% else %}var(--danger){% endif %}; border-radius: 8px;">
+            <h4 style="color: var(--text-primary); margin-bottom: 0.5rem;">
+                Classroom-Quiz Correlation
+                <span style="font-size: 0.85rem; font-weight: normal; color: var(--text-secondary); margin-left: 0.5rem;">({{ classroom_correlation.sample_size }} data points)</span>
+            </h4>
+            <p style="margin: 0; font-size: 0.9rem; color: var(--text-secondary);">
+                {{ classroom_correlation.insight }}
+            </p>
+            <div style="margin-top: 0.5rem; font-size: 0.85rem; color: var(--text-secondary);">
+                Correlation coefficient: <strong>{{ classroom_correlation.correlation }}</strong>
+                | Avg engagement: <strong>{{ classroom_correlation.avg_engagement }}</strong>
+                | Avg quiz score: <strong>{{ classroom_correlation.avg_quiz_score }}%</strong>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Behavior Timeline -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Learning Behavior Timeline</h2>
+        <p style="font-size: 0.875rem; color: var(--gray-500);">Recent activity (last 50 events)</p>
+    </div>
+
+    {% if behavior_events %}
+        <div style="max-height: 400px; overflow-y: auto;">
+        <table class="table" style="font-size: 0.875rem;">
+            <thead>
+                <tr>
+                    <th style="width: 150px;">Time</th>
+                    <th style="width: 120px;">Event</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for event in behavior_events[:50] %}
+                {% set data = event.get_event_data() %}
+                <tr>
+                    <td style="color: var(--gray-500); font-size: 0.8rem;">
+                        {{ event.timestamp.strftime('%m/%d %H:%M:%S') }}
+                    </td>
+                    <td>
+                        {% if event.event_type == 'hint_requested' %}
+                            <span class="badge badge-warning">💡 Hint</span>
+                        {% elif event.event_type == 'answer_changed' %}
+                            <span class="badge badge-primary">✏️ Changed</span>
+                        {% elif event.event_type == 'question_started' %}
+                            <span class="badge badge-secondary">📖 Viewed</span>
+                        {% elif event.event_type == 'step_completed' %}
+                            <span class="badge badge-success">✓ Step</span>
+                        {% elif event.event_type == 'pause_detected' %}
+                            <span class="badge" style="background: var(--bg-secondary); color: var(--text-secondary);">⏸️ Pause</span>
+                        {% elif event.event_type == 'focus_lost' %}
+                            <span class="badge badge-danger">👁️ Left</span>
+                        {% elif event.event_type == 'focus_gained' %}
+                            <span class="badge badge-success">👁️ Returned</span>
+                        {% else %}
+                            <span class="badge">{{ event.event_type }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if event.event_type == 'hint_requested' %}
+                            Requested hint #{{ data.get('hint_number', data.get('hint_level', 1)) }} for question
+                        {% elif event.event_type == 'answer_changed' %}
+                            Changed from option {{ data.get('from', '?')|int + 1 }} to option {{ data.get('to', '?')|int + 1 }}
+                        {% elif event.event_type == 'question_started' %}
+                            Started question #{{ data.get('question_index', 0)|int + 1 }}
+                        {% elif event.event_type == 'step_completed' %}
+                            Completed step {{ data.get('step_index', 0)|int + 1 }}
+                            {% if data.get('correct') %}
+                                <span style="color: var(--secondary);">(correct)</span>
+                            {% else %}
+                                <span style="color: var(--danger);">(incorrect)</span>
+                            {% endif %}
+                        {% elif event.event_type == 'pause_detected' %}
+                            Paused for {{ data.get('duration_seconds', 0)|round }}s (thinking)
+                        {% elif event.event_type == 'focus_lost' %}
+                            Left the quiz page
+                        {% elif event.event_type == 'focus_gained' %}
+                            Returned to quiz
+                        {% else %}
+                            {{ data }}
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    {% else %}
+        <div class="empty-state">
+            <p>No behavior events recorded yet.</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

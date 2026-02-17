@@ -1,0 +1,214 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ class_.name }} - Class{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>{{ class_.name }}</h1>
+        <p style="color: var(--gray-500);">
+            {% if class_.grade_level %}
+                <span class="badge badge-primary" style="margin-right: 0.5rem;">{{ class_.grade_level }}</span>
+            {% endif %}
+            Join Code: <code style="background: var(--gray-100); padding: 0.25rem 0.5rem; border-radius: 4px; font-weight: bold;">{{ class_.join_code }}</code>
+        </p>
+    </div>
+    <div class="flex gap-2">
+        <a href="{{ url_for('class_analytics_page', class_id=class_.id) }}" class="btn btn-primary">Learning Analytics</a>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Students ({{ students|length }})</h2>
+        </div>
+
+        {% if students %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Student ID</th>
+                        <th>Name</th>
+                        <th>Enrolled</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students %}
+                    <tr>
+                        <td><code style="background: var(--gray-100); padding: 0.25rem 0.5rem; border-radius: 4px;">{{ student.student_id or 'N/A' }}</code></td>
+                        <td>{{ student.name }}</td>
+                        <td>{{ student.enrollments.filter_by(class_id=class_.id).first().enrolled_at.strftime('%Y-%m-%d') }}</td>
+                        <td>
+                            <a href="{{ url_for('student_profile', student_id=student.id) }}" class="btn btn-sm btn-secondary">View</a>
+                            <form method="POST" action="{{ url_for('remove_student_from_class', student_id=student.id, class_id=class_.id) }}" style="display: inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Remove {{ student.name }} from this class?')">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No students enrolled yet.</p>
+                <p style="font-size: 0.875rem; color: var(--gray-500);">Add students below or share the join code.</p>
+            </div>
+        {% endif %}
+
+        <!-- Add Student Manually -->
+        <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--gray-200);">
+            <h3 style="font-size: 1rem; margin-bottom: 1rem; color: var(--gray-700);">Add Student from Dropdown</h3>
+            <div class="flex gap-1">
+                <select id="student-dropdown" class="form-select" style="flex: 1;">
+                    <option value="">Loading students...</option>
+                </select>
+                <button type="button" id="add-student-btn" class="btn btn-primary" disabled>Add</button>
+            </div>
+            <div id="add-student-message" style="margin-top: 0.5rem; font-size: 0.875rem;"></div>
+        </div>
+
+        <!-- Download Report -->
+        <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--gray-200);">
+            <h3 style="font-size: 1rem; margin-bottom: 1rem; color: var(--gray-700);">Download Reports</h3>
+            <a href="{{ url_for('download_class_report_xlsx', class_id=class_.id) }}" class="btn btn-secondary">
+                Download Class Report (Excel)
+            </a>
+        </div>
+
+        <!-- Import from CSV -->
+        <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--gray-200);">
+            <h3 style="font-size: 1rem; margin-bottom: 1rem; color: var(--gray-700);">Import from CSV</h3>
+            <form method="POST" action="{{ url_for('import_students_csv', class_id=class_.id) }}" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="flex gap-1" style="align-items: flex-start;">
+                    <div style="flex: 1;">
+                        <input type="file" name="csv_file" accept=".csv" class="form-input" required>
+                        <small style="color: var(--gray-500); display: block; margin-top: 0.5rem;">
+                            CSV format: name (required), class_name (optional)<br>
+                            Example: John Smith, Grade 3A
+                        </small>
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Import</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Quizzes</h2>
+        </div>
+
+        {% if quizzes %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for quiz in quizzes %}
+                    <tr>
+                        <td><a href="{{ url_for('quiz_builder', quiz_id=quiz.id) }}">{{ quiz.title }}</a></td>
+                        <td><span class="badge badge-primary">{{ quiz.quiz_type }}</span></td>
+                        <td>
+                            {% if quiz.is_published %}
+                                <span class="badge badge-success">Published</span>
+                            {% else %}
+                                <span class="badge badge-warning">Draft</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ quiz.attempts.count() }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No quizzes assigned to this class.</p>
+                <a href="{{ url_for('create_quiz') }}" class="btn btn-primary mt-1">Create Quiz</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const dropdown = document.getElementById('student-dropdown');
+    const addBtn = document.getElementById('add-student-btn');
+    const messageDiv = document.getElementById('add-student-message');
+    const classId = {{ class_.id }};
+
+    // Load available students from Notion
+    fetch(`/api/class/${classId}/available-students`, {
+        credentials: 'same-origin'
+    })
+        .then(r => {
+            if (!r.ok) throw new Error('Failed to load');
+            return r.json();
+        })
+        .then(data => {
+            dropdown.innerHTML = '<option value="">-- Select a student --</option>';
+            if (data.students && data.students.length > 0) {
+                data.students.forEach(s => {
+                    dropdown.innerHTML += `<option value="${s.notion_id}" data-name="${s.name}">${s.name}</option>`;
+                });
+                addBtn.disabled = false;
+            } else {
+                dropdown.innerHTML = '<option value="">No students available</option>';
+            }
+        })
+        .catch(err => {
+            console.error('Error loading students:', err);
+            dropdown.innerHTML = '<option value="">Error loading students</option>';
+        });
+
+    // Handle dropdown change
+    dropdown.addEventListener('change', function() {
+        addBtn.disabled = !this.value;
+    });
+
+    // Handle add button click
+    addBtn.addEventListener('click', function() {
+        const notionId = dropdown.value;
+        const studentName = dropdown.options[dropdown.selectedIndex].dataset.name;
+        if (!notionId) return;
+
+        addBtn.disabled = true;
+        addBtn.textContent = 'Adding...';
+
+        fetch(`/api/class/${classId}/add-student`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ notion_id: notionId, name: studentName })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                messageDiv.innerHTML = `<span style="color: var(--secondary);">${data.message}</span>`;
+                // Remove from dropdown
+                dropdown.querySelector(`option[value="${notionId}"]`).remove();
+                // Reload page after short delay
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                messageDiv.innerHTML = `<span style="color: var(--danger);">${data.error}</span>`;
+                addBtn.disabled = false;
+            }
+            addBtn.textContent = 'Add';
+        })
+        .catch(err => {
+            messageDiv.innerHTML = `<span style="color: var(--danger);">Error adding student</span>`;
+            addBtn.disabled = false;
+            addBtn.textContent = 'Add';
+        });
+    });
+});
+</script>
+{% endblock %}

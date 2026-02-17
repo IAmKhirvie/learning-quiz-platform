@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+
+{% block title %}Access Denied{% endblock %}
+
+{% block content %}
+<div class="card text-center" style="max-width: 500px; margin: 4rem auto; padding: 3rem;">
+    <h1 style="font-size: 4rem; margin-bottom: 1rem; color: var(--warning);">403</h1>
+    <h2 style="margin-bottom: 1rem;">Access Denied</h2>
+    <p style="color: var(--gray-500); margin-bottom: 2rem;">
+        You don't have permission to access this page.
+    </p>
+    <a href="{{ url_for('index') }}" class="btn btn-primary">Go Home</a>
+</div>
+{% endblock %}

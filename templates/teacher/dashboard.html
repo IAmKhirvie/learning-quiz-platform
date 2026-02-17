@@ -1,0 +1,367 @@
+{% extends 'base.html' %}
+
+{% block title %}Teacher Dashboard{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <h1>Teacher Dashboard</h1>
+    <div class="flex gap-1">
+        <a href="{{ url_for('teacher_students') }}" class="btn btn-secondary">All Students</a>
+        <a href="{{ url_for('teacher_statistics') }}" class="btn btn-secondary">View Statistics</a>
+        <a href="{{ url_for('create_quiz') }}" class="btn btn-primary">Create Quiz</a>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ classes|length }}</div>
+        <div class="stat-label">Classes</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ quizzes|length }}</div>
+        <div class="stat-label">Quizzes</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ quizzes|selectattr('is_published')|list|length }}</div>
+        <div class="stat-label">Published</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: {% if alerts|length > 0 %}var(--danger){% else %}var(--secondary){% endif %};">{{ alerts|length }}</div>
+        <div class="stat-label">Alerts</div>
+    </div>
+</div>
+
+<!-- Intervention Alerts -->
+{% if alerts %}
+<div class="card mb-2" style="border-left: 4px solid var(--danger);">
+    <div class="card-header">
+        <h2 class="card-title" style="color: var(--danger);">⚠️ Students Needing Attention</h2>
+    </div>
+    <div style="padding: 0;">
+        {% for alert in alerts %}
+        <div style="padding: 1rem; border-bottom: 1px solid var(--gray-200); display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <strong>{{ alert.student.get_display_name() }}</strong>
+                <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ alert.class.name }}</span>
+                <p style="margin: 0.25rem 0 0 0; color: var(--gray-600); font-size: 0.875rem;">
+                    {{ alert.message }}
+                </p>
+            </div>
+            <div>
+                <span class="badge badge-{{ alert.severity }}">
+                    {% if alert.type == 'low_performance' %}Low Performance
+                    {% elif alert.type == 'declining' %}Declining
+                    {% elif alert.type == 'weak_concept' %}Weak Concept
+                    {% endif %}
+                </span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+    <!-- Classes Section -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Classes</h2>
+        </div>
+
+        {% if classes %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Grade Level</th>
+                        <th>Students</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for class in classes %}
+                    <tr>
+                        <td><a href="{{ url_for('view_class', class_id=class.id) }}">{{ class.name }}</a></td>
+                        <td>{% if class.grade_level %}<span class="badge badge-primary">{{ class.grade_level }}</span>{% else %}-{% endif %}</td>
+                        <td>{{ class.enrollments.count() }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" onclick="openAddStudentModal({{ class.id }}, '{{ class.name|e }}')">+ Add Student</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No classes yet. Create one below.</p>
+            </div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('create_class') }}" class="mt-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group mb-1">
+                <input type="text" name="name" class="form-input" placeholder="Class name (e.g., Math 101)" required>
+            </div>
+            <div class="flex gap-1">
+                <input type="text" name="grade_level" class="form-input" placeholder="Grade level (e.g., Grade 3A, Pre-K)" style="flex: 1;">
+                <button type="submit" class="btn btn-secondary">Add Class</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Recent Quizzes Section -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Recent Quizzes</h2>
+        </div>
+
+        {% if quizzes %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for quiz in quizzes[:10] %}
+                    <tr>
+                        <td>{{ quiz.title }}</td>
+                        <td><span class="badge badge-primary">{{ quiz.quiz_type }}</span></td>
+                        <td>
+                            {% if quiz.is_published %}
+                                <span class="badge badge-success">Published</span>
+                            {% else %}
+                                <span class="badge badge-warning">Draft</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ url_for('quiz_builder', quiz_id=quiz.id) }}" class="btn btn-sm btn-secondary">Edit</a>
+                            <a href="{{ url_for('quiz_analytics', quiz_id=quiz.id) }}" class="btn btn-sm btn-secondary">Analytics</a>
+                            <button onclick="deleteQuiz({{ quiz.id }}, '{{ quiz.title|e }}')" class="btn btn-sm btn-danger">Delete</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No quizzes yet.</p>
+                <a href="{{ url_for('create_quiz') }}" class="btn btn-primary mt-2">Create Your First Quiz</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Add Student Modal -->
+<div id="add-student-modal" class="modal" style="display: none;">
+    <div class="modal-backdrop" onclick="closeAddStudentModal()"></div>
+    <div class="modal-content" style="max-width: 450px;">
+        <div class="modal-header">
+            <h3 id="modal-class-name">Add Student to Class</h3>
+            <button class="modal-close" onclick="closeAddStudentModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Select Student</label>
+                <select id="modal-student-dropdown" class="form-select">
+                    <option value="">Loading students...</option>
+                </select>
+            </div>
+            <div id="modal-message" style="margin-top: 0.5rem; font-size: 0.875rem;"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeAddStudentModal()">Cancel</button>
+            <button class="btn btn-primary" id="modal-add-btn" onclick="addStudentFromModal()" disabled>Add Student</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.modal-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.5);
+}
+.modal-content {
+    position: relative;
+    background: var(--bg-card);
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+    width: 90%;
+    max-width: 500px;
+}
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--gray-200);
+}
+.modal-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: var(--gray-500);
+    padding: 0;
+    line-height: 1;
+}
+.modal-close:hover {
+    color: var(--gray-700);
+}
+.modal-body {
+    padding: 1.5rem;
+}
+.modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 1rem 1.5rem;
+    border-top: 1px solid var(--gray-200);
+}
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function deleteQuiz(quizId, quizTitle) {
+    if (!confirm(`Are you sure you want to delete "${quizTitle}"?\n\nThis action cannot be undone.`)) {
+        return;
+    }
+
+    fetch(`/teacher/quiz/${quizId}/delete`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            Toast.success('Quiz deleted successfully');
+            // Reload the page to show updated list
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            Toast.error(data.error || 'Failed to delete quiz');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        Toast.error('Failed to delete quiz');
+    });
+}
+
+// Add Student Modal Functions
+let currentClassId = null;
+
+function openAddStudentModal(classId, className) {
+    currentClassId = classId;
+    document.getElementById('modal-class-name').textContent = `Add Student to ${className}`;
+    document.getElementById('add-student-modal').style.display = 'flex';
+    document.getElementById('modal-message').innerHTML = '';
+
+    // Load available students for this class
+    const dropdown = document.getElementById('modal-student-dropdown');
+    const addBtn = document.getElementById('modal-add-btn');
+    dropdown.innerHTML = '<option value="">Loading students...</option>';
+    addBtn.disabled = true;
+
+    fetch(`/api/class/${classId}/available-students`)
+        .then(r => r.json())
+        .then(data => {
+            dropdown.innerHTML = '<option value="">-- Select a student --</option>';
+            if (data.students && data.students.length > 0) {
+                data.students.forEach(s => {
+                    dropdown.innerHTML += `<option value="${s.notion_id}" data-name="${s.name}">${s.name}</option>`;
+                });
+            } else {
+                dropdown.innerHTML = '<option value="">No students available to add</option>';
+            }
+        })
+        .catch(err => {
+            dropdown.innerHTML = '<option value="">Error loading students</option>';
+        });
+}
+
+function closeAddStudentModal() {
+    document.getElementById('add-student-modal').style.display = 'none';
+    currentClassId = null;
+}
+
+// Enable/disable add button based on dropdown selection
+document.getElementById('modal-student-dropdown').addEventListener('change', function() {
+    document.getElementById('modal-add-btn').disabled = !this.value;
+});
+
+function addStudentFromModal() {
+    const dropdown = document.getElementById('modal-student-dropdown');
+    const notionId = dropdown.value;
+    const studentName = dropdown.options[dropdown.selectedIndex].dataset.name;
+    const addBtn = document.getElementById('modal-add-btn');
+    const messageDiv = document.getElementById('modal-message');
+
+    if (!notionId || !currentClassId) return;
+
+    addBtn.disabled = true;
+    addBtn.textContent = 'Adding...';
+
+    fetch(`/api/class/${currentClassId}/add-student`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': '{{ csrf_token() }}'
+        },
+        body: JSON.stringify({ notion_id: notionId, name: studentName })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            messageDiv.innerHTML = `<span style="color: var(--secondary);">${data.message}</span>`;
+            // Remove student from dropdown
+            dropdown.querySelector(`option[value="${notionId}"]`).remove();
+            dropdown.value = '';
+            // Reload page after short delay to update student counts
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            messageDiv.innerHTML = `<span style="color: var(--danger);">${data.error}</span>`;
+            addBtn.disabled = false;
+        }
+        addBtn.textContent = 'Add Student';
+    })
+    .catch(err => {
+        messageDiv.innerHTML = `<span style="color: var(--danger);">Error adding student</span>`;
+        addBtn.disabled = false;
+        addBtn.textContent = 'Add Student';
+    });
+}
+
+// Close modal with Escape key
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+        closeAddStudentModal();
+    }
+});
+</script>
+{% endblock %}

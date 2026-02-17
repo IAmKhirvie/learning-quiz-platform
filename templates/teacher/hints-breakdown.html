@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+
+{% block title %}Hints Usage Breakdown{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>Hints Usage Breakdown</h1>
+        <p style="color: var(--gray-500);">See which students use hints most frequently</p>
+    </div>
+    <a href="{{ url_for('teacher_students') }}" class="btn btn-secondary">Back to All Students</a>
+</div>
+
+<!-- Summary Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--warning);">{{ total_hints }}</div>
+        <div class="stat-label">Total Hints Used</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ students_with_hints }}</div>
+        <div class="stat-label">Students Using Hints</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--secondary);">{{ students_no_hints }}</div>
+        <div class="stat-label">Independent Learners</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ avg_hints }}</div>
+        <div class="stat-label">Average Hints/Student</div>
+    </div>
+</div>
+
+<!-- Insights -->
+<div class="grid grid-2 mt-2">
+    <!-- Most Hints Used -->
+    <div class="card">
+        <div class="card-header" style="background: var(--warning-bg);">
+            <h2 class="card-title" style="color: var(--warning);">Most Hints Used (May Need Extra Help)</h2>
+        </div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Student</th>
+                    <th>Hints</th>
+                    <th>Questions with Hints</th>
+                    <th>Avg Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in students[:10] if item.total_hints > 0 %}
+                <tr>
+                    <td>
+                        {% if loop.index <= 3 %}
+                            <span style="font-size: 1.25rem;">{% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% else %}🥉{% endif %}</span>
+                        {% else %}
+                            {{ loop.index }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=item.student.id) }}" style="color: inherit;">
+                            <strong>{{ item.student.name }}</strong>
+                        </a>
+                        <br><span style="font-size: 0.75rem; color: var(--gray-500);">{{ item.class.name }}</span>
+                    </td>
+                    <td>
+                        <span class="badge" style="background: var(--warning-bg); color: var(--warning); font-size: 1rem; padding: 0.25rem 0.75rem;">
+                            {{ item.total_hints }}
+                        </span>
+                    </td>
+                    <td>
+                        {{ item.questions_with_hints }}/{{ item.total_questions }}
+                        <span style="font-size: 0.75rem; color: var(--gray-500);">({{ item.hint_rate }}%)</span>
+                    </td>
+                    <td>
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--gray-500);">No students have used hints yet</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Independent Learners -->
+    <div class="card">
+        <div class="card-header" style="background: var(--success-bg);">
+            <h2 class="card-title" style="color: var(--secondary);">Independent Learners (No Hints Needed)</h2>
+        </div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Class</th>
+                    <th>Questions Answered</th>
+                    <th>Avg Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in students if item.total_hints == 0 and item.total_questions > 0 %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=item.student.id) }}" style="color: inherit;">
+                            <strong>{{ item.student.name }}</strong>
+                        </a>
+                    </td>
+                    <td>{{ item.class.name }}</td>
+                    <td>{{ item.total_questions }}</td>
+                    <td>
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--gray-500);">No independent learners yet</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Full Rankings -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">All Students - Hint Usage</h2>
+        <p style="font-size: 0.875rem; color: var(--gray-500);">Sorted by most hints used</p>
+    </div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Student</th>
+                <th>Class</th>
+                <th>Total Hints</th>
+                <th>Questions with Hints</th>
+                <th>Hint Rate</th>
+                <th>Quizzes Done</th>
+                <th>Avg Score</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in students %}
+            <tr style="{% if item.total_hints > avg_hints * 2 %}background: var(--warning-bg);{% elif item.total_hints == 0 and item.total_questions > 0 %}background: var(--success-bg);{% endif %}">
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ item.student.name }}</strong></td>
+                <td>{{ item.class.name }}</td>
+                <td>
+                    {% if item.total_hints > 0 %}
+                        <span style="color: var(--warning); font-weight: 600;">{{ item.total_hints }}</span>
+                    {% else %}
+                        <span style="color: var(--secondary);">0</span>
+                    {% endif %}
+                </td>
+                <td>{{ item.questions_with_hints }}/{{ item.total_questions }}</td>
+                <td>
+                    <div class="progress-bar" style="width: 60px; display: inline-block; vertical-align: middle;">
+                        <div class="progress-fill" style="width: {{ item.hint_rate }}%; background: var(--warning);"></div>
+                    </div>
+                    <span style="margin-left: 0.25rem; font-size: 0.875rem;">{{ item.hint_rate }}%</span>
+                </td>
+                <td>{{ item.completed_quizzes }}</td>
+                <td>
+                    {% if item.avg_score > 0 %}
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    {% else %}
+                        <span style="color: var(--gray-400);">-</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('student_profile', student_id=item.student.id) }}" class="btn btn-sm btn-primary">Profile</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Interview Recommendations -->
+<div class="card mt-2" style="background: var(--primary-bg); border: 1px solid var(--primary-light);">
+    <div class="card-header" style="border-bottom: 1px solid var(--primary-light);">
+        <h2 class="card-title" style="color: var(--primary);">Interview Recommendations Based on Hint Usage</h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="grid grid-3" style="gap: 1rem;">
+            <div style="padding: 1rem; background: var(--bg-card); border-radius: 8px; border-left: 4px solid var(--danger);">
+                <h4 style="color: var(--danger); margin-bottom: 0.5rem;">High Hint Users (>{{ (avg_hints * 2)|round|int }} hints)</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                    <li>Start with foundational questions</li>
+                    <li>May need scaffolded learning approach</li>
+                    <li>Check understanding of basic concepts first</li>
+                </ul>
+            </div>
+            <div style="padding: 1rem; background: var(--bg-card); border-radius: 8px; border-left: 4px solid var(--warning);">
+                <h4 style="color: var(--warning); margin-bottom: 0.5rem;">Moderate Hint Users</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                    <li>Balanced approach to learning</li>
+                    <li>Can handle standard interview format</li>
+                    <li>May need hints on specific topics</li>
+                </ul>
+            </div>
+            <div style="padding: 1rem; background: var(--bg-card); border-radius: 8px; border-left: 4px solid var(--secondary);">
+                <h4 style="color: var(--secondary); margin-bottom: 0.5rem;">Independent Learners (0 hints)</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); font-size: 0.9rem;">
+                    <li>Can handle challenging questions</li>
+                    <li>Good problem-solving skills</li>
+                    <li>Ready for deeper conceptual discussion</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

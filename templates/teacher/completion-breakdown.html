@@ -1,0 +1,261 @@
+{% extends 'base.html' %}
+
+{% block title %}Quiz Completion Breakdown{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>Quiz Completion Breakdown</h1>
+        <p style="color: var(--gray-500);">Track student progress and quiz completion rates</p>
+    </div>
+    <a href="{{ url_for('teacher_students') }}" class="btn btn-secondary">Back to All Students</a>
+</div>
+
+<!-- Summary Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--primary);">{{ total_completions }}</div>
+        <div class="stat-label">Total Quiz Completions</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--secondary);">{{ students_with_completions }}</div>
+        <div class="stat-label">Active Students</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--danger);">{{ students_no_activity }}</div>
+        <div class="stat-label">No Activity Yet</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ avg_completion_rate }}%</div>
+        <div class="stat-label">Avg Completion Rate</div>
+    </div>
+</div>
+
+<!-- Leaderboard -->
+<div class="grid grid-2 mt-2">
+    <!-- Top Performers -->
+    <div class="card">
+        <div class="card-header" style="background: var(--success-bg);">
+            <h2 class="card-title" style="color: var(--secondary);">Top Performers (Most Completions)</h2>
+        </div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Student</th>
+                    <th>Completed</th>
+                    <th>Best Score</th>
+                    <th>Time Spent</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in students[:10] if item.completed > 0 %}
+                <tr>
+                    <td>
+                        {% if loop.index <= 3 %}
+                            <span style="font-size: 1.5rem;">{% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% else %}🥉{% endif %}</span>
+                        {% else %}
+                            <span style="font-size: 1.25rem; color: var(--gray-500);">{{ loop.index }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=item.student.id) }}" style="color: inherit;">
+                            <strong>{{ item.student.name }}</strong>
+                        </a>
+                        <br><span style="font-size: 0.75rem; color: var(--gray-500);">{{ item.class.name }}</span>
+                    </td>
+                    <td>
+                        <span style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">
+                            {{ item.completed }}
+                        </span>
+                        <span style="font-size: 0.75rem; color: var(--gray-500);">quizzes</span>
+                    </td>
+                    <td>
+                        <span class="badge badge-{% if item.best_score >= 90 %}success{% elif item.best_score >= 70 %}warning{% else %}danger{% endif %}">
+                            {{ item.best_score }}%
+                        </span>
+                    </td>
+                    <td>{{ item.total_time_minutes }} min</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--gray-500);">No completions yet</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Needs Encouragement -->
+    <div class="card">
+        <div class="card-header" style="background: var(--warning-bg);">
+            <h2 class="card-title" style="color: var(--warning);">Needs Encouragement</h2>
+        </div>
+        {% set inactive_students = students|selectattr('total_attempts', 'eq', 0)|list %}
+        {% set low_completion = students|selectattr('completed', 'lt', 2)|selectattr('total_attempts', 'gt', 0)|list %}
+
+        <div style="padding: 1rem;">
+            {% if inactive_students %}
+            <div style="margin-bottom: 1rem;">
+                <h4 style="color: var(--danger); margin-bottom: 0.5rem;">No Quiz Attempts ({{ inactive_students|length }})</h4>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    {% for item in inactive_students[:8] %}
+                    <a href="{{ url_for('student_profile', student_id=item.student.id) }}"
+                       style="padding: 0.375rem 0.75rem; background: var(--danger-bg); border-radius: 20px; font-size: 0.875rem; color: var(--danger); text-decoration: none;">
+                        {{ item.student.name }}
+                    </a>
+                    {% endfor %}
+                    {% if inactive_students|length > 8 %}
+                    <span style="padding: 0.375rem 0.75rem; color: var(--gray-500); font-size: 0.875rem;">
+                        +{{ inactive_students|length - 8 }} more
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if low_completion %}
+            <div>
+                <h4 style="color: var(--warning); margin-bottom: 0.5rem;">Started But Not Finished ({{ low_completion|length }})</h4>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    {% for item in low_completion[:8] %}
+                    <a href="{{ url_for('student_profile', student_id=item.student.id) }}"
+                       style="padding: 0.375rem 0.75rem; background: var(--warning-bg); border-radius: 20px; font-size: 0.875rem; color: var(--warning); text-decoration: none;">
+                        {{ item.student.name }}
+                        <span style="opacity: 0.7;">({{ item.in_progress + item.abandoned }} pending)</span>
+                    </a>
+                    {% endfor %}
+                    {% if low_completion|length > 8 %}
+                    <span style="padding: 0.375rem 0.75rem; color: var(--gray-500); font-size: 0.875rem;">
+                        +{{ low_completion|length - 8 }} more
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if not inactive_students and not low_completion %}
+            <p style="text-align: center; color: var(--secondary); padding: 2rem;">
+                All students are actively participating! Great job! 🎉
+            </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Full Rankings -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">All Students - Completion Rankings</h2>
+        <p style="font-size: 0.875rem; color: var(--gray-500);">
+            {{ total_available_quizzes }} published quiz{{ 's' if total_available_quizzes != 1 else '' }} available
+        </p>
+    </div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Student</th>
+                <th>Class</th>
+                <th>Unique Quizzes</th>
+                <th>Total Attempts</th>
+                <th>Completed</th>
+                <th>In Progress</th>
+                <th>Completion Rate</th>
+                <th>Avg Score</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in students %}
+            <tr style="{% if item.completion_rate >= 80 %}background: var(--success-bg);{% elif item.total_attempts == 0 %}background: var(--danger-bg);{% endif %}">
+                <td>
+                    {% if loop.index <= 3 and item.completed > 0 %}
+                        <span style="font-size: 1.25rem;">{% if loop.index == 1 %}🥇{% elif loop.index == 2 %}🥈{% else %}🥉{% endif %}</span>
+                    {% else %}
+                        {{ loop.index }}
+                    {% endif %}
+                </td>
+                <td><strong>{{ item.student.name }}</strong></td>
+                <td>{{ item.class.name }}</td>
+                <td>
+                    <span style="font-weight: 600; color: var(--primary);">{{ item.unique_quizzes }}</span>
+                    <span style="color: var(--gray-400);">/{{ total_available_quizzes }}</span>
+                </td>
+                <td>{{ item.total_attempts }}</td>
+                <td>
+                    {% if item.completed > 0 %}
+                        <span style="color: var(--secondary); font-weight: 600;">{{ item.completed }}</span>
+                    {% else %}
+                        <span style="color: var(--gray-400);">0</span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if item.in_progress > 0 %}
+                        <span class="badge badge-warning">{{ item.in_progress }}</span>
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="progress-bar" style="width: 80px; display: inline-block; vertical-align: middle;">
+                        <div class="progress-fill" style="width: {{ item.completion_rate }}%; background: {% if item.completion_rate >= 80 %}var(--secondary){% elif item.completion_rate >= 50 %}var(--warning){% else %}var(--danger){% endif %};"></div>
+                    </div>
+                    <span style="margin-left: 0.25rem; font-size: 0.875rem;">{{ item.completion_rate }}%</span>
+                </td>
+                <td>
+                    {% if item.avg_score > 0 %}
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    {% else %}
+                        <span style="color: var(--gray-400);">-</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('student_profile', student_id=item.student.id) }}" class="btn btn-sm btn-primary">Profile</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Progress Insights -->
+<div class="card mt-2" style="background: var(--primary-bg); border: 1px solid var(--primary-light);">
+    <div class="card-header" style="border-bottom: 1px solid var(--primary-light);">
+        <h2 class="card-title" style="color: var(--primary);">Progress Insights</h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="grid grid-4" style="gap: 1rem;">
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--secondary);">
+                    {{ ((students_with_completions / students|length) * 100)|round|int if students|length > 0 else 0 }}%
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Students Active</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--primary);">
+                    {% set total_attempts = students|map(attribute='total_attempts')|sum %}
+                    {{ (total_completions / total_attempts * 100)|round|int if total_attempts > 0 else 0 }}%
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Attempts Completed</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--warning);">
+                    {% set in_progress_total = students|map(attribute='in_progress')|sum %}
+                    {{ in_progress_total }}
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">In Progress</div>
+            </div>
+            <div style="text-align: center; padding: 1rem; background: var(--bg-card); border-radius: 8px;">
+                <div style="font-size: 2rem; font-weight: 700; color: var(--gray-500);">
+                    {% set total_time = students|map(attribute='total_time_minutes')|sum %}
+                    {{ (total_time / 60)|round(1) }}h
+                </div>
+                <div style="font-size: 0.875rem; color: var(--text-secondary);">Total Time Spent</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

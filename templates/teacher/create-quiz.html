@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+
+{% block title %}Create Quiz{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 600px; margin: 0 auto;">
+    <h2 class="card-title mb-2">Create New Quiz</h2>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="form-group">
+            <label class="form-label" for="title">Quiz Title</label>
+            <input type="text" id="title" name="title" class="form-input" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="description">Description (optional)</label>
+            <textarea id="description" name="description" class="form-input" rows="3"></textarea>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="class_id">Assign to Class (optional)</label>
+            <select id="class_id" name="class_id" class="form-select">
+                <option value="">No class (standalone)</option>
+                {% for class in classes %}
+                    <option value="{{ class.id }}">{{ class.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="quiz_type">Quiz Type</label>
+            <select id="quiz_type" name="quiz_type" class="form-select">
+                <option value="standard">Standard Quiz</option>
+                <option value="timed">Timed Challenge</option>
+                <option value="step_by_step">Step-by-Step Problem Solving</option>
+            </select>
+            <small style="color: var(--gray-500);">
+                Different quiz types track different learning behaviors.
+            </small>
+        </div>
+
+        <div class="form-group" id="time-settings" style="display: none;">
+            <label class="form-label" for="time_limit">Time Limit (seconds)</label>
+            <input type="number" id="time_limit" name="time_limit" class="form-input" min="0" value="0">
+            <small style="color: var(--gray-500);">0 = no limit. For timed quizzes, this sets the total quiz time.</small>
+        </div>
+
+        <div class="form-group">
+            <label class="form-checkbox">
+                <input type="checkbox" name="allow_retries" checked>
+                <span>Allow Retries</span>
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="max_retries">Maximum Retries per Question</label>
+            <input type="number" id="max_retries" name="max_retries" class="form-input" min="1" value="3">
+        </div>
+
+        <div class="form-group">
+            <label class="form-checkbox">
+                <input type="checkbox" name="shuffle_questions">
+                <span>Shuffle Questions</span>
+            </label>
+        </div>
+
+        <div class="form-group">
+            <label class="form-checkbox">
+                <input type="checkbox" name="show_hints" checked>
+                <span>Show Hints (tracked for interviewer reports)</span>
+            </label>
+        </div>
+
+        <div class="flex gap-1">
+            <button type="submit" class="btn btn-primary">Continue to Question Builder</button>
+            <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Cancel</a>
+        </div>
+    </form>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('quiz_type').addEventListener('change', function() {
+    const timeSettings = document.getElementById('time-settings');
+    if (this.value === 'timed') {
+        timeSettings.style.display = 'block';
+    } else {
+        timeSettings.style.display = 'none';
+    }
+});
+</script>
+{% endblock %}

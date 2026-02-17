@@ -1,0 +1,198 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ class_.name }} - My Class{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>{{ class_.name }}</h1>
+        <p style="color: var(--gray-500);">
+            Teacher: {{ class_.teacher.name }}
+            {% if class_.grade_level %}
+                <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ class_.grade_level }}</span>
+            {% endif %}
+        </p>
+    </div>
+    <a href="{{ url_for('student_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+<!-- Progress Summary -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ quizzes|length }}</div>
+        <div class="stat-label">Quizzes</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ attempts|selectattr('status', 'equalto', 'completed')|list|length }}</div>
+        <div class="stat-label">Completed</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ concept_mastery.summary.mastered }}</div>
+        <div class="stat-label">Concepts Mastered</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% set total_best = namespace(sum=0, count=0) %}
+            {% for quiz in quizzes %}
+                {% if quiz_progress[quiz.id].best_score > 0 %}
+                    {% set total_best.sum = total_best.sum + quiz_progress[quiz.id].best_score %}
+                    {% set total_best.count = total_best.count + 1 %}
+                {% endif %}
+            {% endfor %}
+            {{ (total_best.sum / total_best.count)|round(1) if total_best.count > 0 else 0 }}%
+        </div>
+        <div class="stat-label">Avg Best Score</div>
+    </div>
+</div>
+
+<div class="grid grid-2 mt-2">
+    <!-- Quizzes in this Class -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Quizzes in This Class</h2>
+        </div>
+
+        {% if quizzes %}
+            {% for quiz in quizzes %}
+            <div style="padding: 1rem; border: 1px solid var(--gray-200); border-radius: 8px; margin-bottom: 0.75rem; {% if quiz_progress[quiz.id].completed > 0 %}background: #F0FDF4;{% endif %}">
+                <div class="flex flex-between flex-center">
+                    <div>
+                        <strong>{{ quiz.title }}</strong>
+                        <span class="badge badge-primary" style="margin-left: 0.5rem;">{{ quiz.quiz_type }}</span>
+                    </div>
+                    {% if quiz_progress[quiz.id].completed > 0 %}
+                        <span class="badge badge-success">Best: {{ quiz_progress[quiz.id].best_score }}%</span>
+                    {% endif %}
+                </div>
+                {% if quiz.description %}
+                    <p style="color: var(--gray-500); font-size: 0.875rem; margin-top: 0.5rem;">{{ quiz.description }}</p>
+                {% endif %}
+                <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.5rem;">
+                    {{ quiz.questions.count() }} questions
+                    {% if quiz.time_limit %} | {{ quiz.time_limit // 60 }} min{% endif %}
+                    {% if quiz.show_hints %} | Hints available{% endif %}
+                    {% if quiz_progress[quiz.id].attempts > 0 %}
+                        | {{ quiz_progress[quiz.id].attempts }} attempt(s)
+                    {% endif %}
+                </div>
+                <div style="margin-top: 0.75rem;">
+                    <form method="POST" action="{{ url_for('start_quiz', quiz_id=quiz.id) }}" style="display: inline;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-sm btn-primary">
+                            {% if quiz_progress[quiz.id].attempts == 0 %}Start Quiz{% else %}Retry Quiz{% endif %}
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>No quizzes available in this class yet.</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Concept Mastery for this Class -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">My Concept Mastery</h2>
+        </div>
+
+        {% if concept_mastery.concepts %}
+            <!-- Summary bars -->
+            <div style="margin-bottom: 1rem; padding: 1rem; background: var(--gray-50); border-radius: 8px;">
+                <div class="flex gap-2" style="justify-content: center;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 1.5rem; font-weight: bold; color: #10B981;">{{ concept_mastery.summary.mastered }}</div>
+                        <div style="font-size: 0.75rem; color: var(--gray-500);">Mastered</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 1.5rem; font-weight: bold; color: #F59E0B;">{{ concept_mastery.summary.learning }}</div>
+                        <div style="font-size: 0.75rem; color: var(--gray-500);">Learning</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 1.5rem; font-weight: bold; color: #EF4444;">{{ concept_mastery.summary.needs_work }}</div>
+                        <div style="font-size: 0.75rem; color: var(--gray-500);">Needs Work</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Concept list -->
+            {% for item in concept_mastery.concepts %}
+            <div style="padding: 0.75rem; border-bottom: 1px solid var(--gray-200);">
+                <div class="flex flex-between flex-center">
+                    <span style="font-weight: 500; text-transform: capitalize;">{{ item.concept }}</span>
+                    <span class="badge badge-{% if item.status == 'mastered' %}success{% elif item.status == 'learning' %}warning{% else %}danger{% endif %}">
+                        {{ item.score }}%
+                    </span>
+                </div>
+                <!-- Progress bar -->
+                <div style="margin-top: 0.5rem; background: var(--gray-200); border-radius: 4px; height: 6px; overflow: hidden;">
+                    <div style="width: {{ item.score }}%; height: 100%; background: {% if item.status == 'mastered' %}#10B981{% elif item.status == 'learning' %}#F59E0B{% else %}#EF4444{% endif %}; border-radius: 4px;"></div>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.25rem;">
+                    {{ item.correct }}/{{ item.total }} correct
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>Complete some quizzes to see your concept mastery.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Recent Attempts in this Class -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">My Attempts in This Class</h2>
+    </div>
+
+    {% if attempts %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Quiz</th>
+                    <th>Score</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for attempt in attempts %}
+                <tr>
+                    <td>{{ attempt.quiz.title }}</td>
+                    <td>
+                        {% if attempt.score is not none and attempt.max_score %}
+                            {{ attempt.score|round(1) }}/{{ attempt.max_score|round(1) }}
+                            ({{ ((attempt.score / attempt.max_score) * 100)|round(1) }}%)
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge badge-{% if attempt.status == 'completed' %}success{% elif attempt.status == 'in_progress' %}warning{% else %}danger{% endif %}">
+                            {{ attempt.status }}
+                        </span>
+                    </td>
+                    <td>{{ attempt.started_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                    <td>
+                        {% if attempt.status == 'in_progress' %}
+                            <a href="{{ url_for('take_quiz', attempt_id=attempt.id) }}" class="btn btn-sm btn-primary">Continue</a>
+                        {% else %}
+                            <a href="{{ url_for('view_attempt', attempt_id=attempt.id) }}" class="btn btn-sm btn-secondary">View</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="empty-state">
+            <p>No quiz attempts yet. Start a quiz above!</p>
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

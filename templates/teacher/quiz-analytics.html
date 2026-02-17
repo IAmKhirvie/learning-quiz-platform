@@ -1,0 +1,394 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ quiz.title }} - Analytics{% endblock %}
+
+{% block head %}
+<style>
+    .hint-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.25rem 0.5rem;
+        background: var(--warning-bg, #FEF3C7);
+        color: var(--warning);
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    .hint-detail {
+        display: inline-block;
+        padding: 0.125rem 0.375rem;
+        background: var(--warning-bg, #FDE68A);
+        color: var(--warning);
+        border-radius: 4px;
+        font-size: 0.7rem;
+        margin: 0.125rem;
+    }
+    .student-row:hover {
+        background: var(--gray-50);
+    }
+    .expand-btn {
+        background: none;
+        border: none;
+        cursor: pointer;
+        padding: 0.25rem;
+        color: var(--gray-500);
+        transition: transform 0.2s;
+    }
+    .expand-btn.expanded {
+        transform: rotate(90deg);
+    }
+    .student-details {
+        display: none;
+        background: var(--gray-50);
+        padding: 1rem;
+    }
+    .student-details.show {
+        display: table-row;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>{{ quiz.title }}</h1>
+        <span class="badge badge-primary">{{ quiz.quiz_type }}</span>
+    </div>
+    <div class="flex gap-1">
+        <a href="{{ url_for('quiz_builder', quiz_id=quiz.id) }}" class="btn btn-secondary">Edit Quiz</a>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+{% set all_responses = [] %}
+{% for attempt in attempts %}
+    {% for resp in attempt.responses %}
+        {% set _ = all_responses.append(resp) %}
+    {% endfor %}
+{% endfor %}
+{% set total_hints = all_responses|sum(attribute='hints_used') %}
+{% set unique_students = attempts|map(attribute='student_id')|list|unique|list %}
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ attempts|length }}</div>
+        <div class="stat-label">Total Attempts</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ unique_students|length }}</div>
+        <div class="stat-label">Students</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">
+            {% set completed = attempts|selectattr('status', 'equalto', 'completed')|list %}
+            {% if completed %}
+                {{ ((completed|sum(attribute='score')) / (completed|sum(attribute='max_score')) * 100)|round(1) }}%
+            {% else %}
+                N/A
+            {% endif %}
+        </div>
+        <div class="stat-label">Average Score</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--warning);">{{ total_hints }}</div>
+        <div class="stat-label">Total Hints Used</div>
+    </div>
+</div>
+
+<!-- Student Performance Summary -->
+<div class="card">
+    <div class="card-header">
+        <h2 class="card-title">Student Performance & Hint Usage</h2>
+        <p style="font-size: 0.875rem; color: var(--gray-500); margin-top: 0.25rem;">
+            Click on a student row to see detailed hint usage per question
+        </p>
+    </div>
+
+    {% if attempts %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 30px;"></th>
+                    <th>Student</th>
+                    <th>Attempts</th>
+                    <th>Best Score</th>
+                    <th>Hints Used</th>
+                    <th>Questions with Hints</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% set students_seen = {} %}
+                {% for attempt in attempts|sort(attribute='started_at', reverse=true) %}
+                    {% if attempt.student_id not in students_seen %}
+                        {% set _ = students_seen.update({attempt.student_id: true}) %}
+                        {% set student_attempts = attempts|selectattr('student_id', 'equalto', attempt.student_id)|list %}
+                        {% set attempt_count = student_attempts|length %}
+
+                        {# Calculate total hints for this student across all attempts #}
+                        {% set student_hints = 0 %}
+                        {% set questions_with_hints = [] %}
+                        {% for att in student_attempts %}
+                            {% for resp in att.responses %}
+                                {% if resp.hints_used and resp.hints_used > 0 %}
+                                    {% set student_hints = student_hints + resp.hints_used %}
+                                    {% set _ = questions_with_hints.append({'q_num': loop.index, 'hints': resp.hints_used, 'correct': resp.is_correct, 'question': resp.question}) %}
+                                {% endif %}
+                            {% endfor %}
+                        {% endfor %}
+
+                        {# Get best score #}
+                        {% set completed_attempts = student_attempts|selectattr('status', 'equalto', 'completed')|list %}
+                        {% set best_score = 0 %}
+                        {% set best_max = 0 %}
+                        {% for att in completed_attempts %}
+                            {% if att.score and att.max_score and (att.score / att.max_score) > (best_score / best_max if best_max > 0 else 0) %}
+                                {% set best_score = att.score %}
+                                {% set best_max = att.max_score %}
+                            {% endif %}
+                        {% endfor %}
+
+                <tr class="student-row" onclick="toggleDetails('details-{{ attempt.student_id }}')" style="cursor: pointer;">
+                    <td>
+                        <button class="expand-btn" id="btn-{{ attempt.student_id }}">▶</button>
+                    </td>
+                    <td>
+                        <strong>{{ attempt.student.name }}</strong>
+                        {% if attempt.student.classes|length > 0 %}
+                            <br><span style="font-size: 0.75rem; color: var(--gray-500);">{{ attempt.student.classes[0].name }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge badge-primary">{{ attempt_count }}</span>
+                    </td>
+                    <td>
+                        {% if best_max > 0 %}
+                            <strong>{{ ((best_score / best_max) * 100)|round(1) }}%</strong>
+                            <br><span style="font-size: 0.75rem; color: var(--gray-500);">{{ best_score|round(1) }}/{{ best_max|round(1) }}</span>
+                        {% else %}
+                            <span style="color: var(--gray-400);">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if student_hints > 0 %}
+                            <span class="hint-badge">
+                                <span>💡</span>
+                                <span>{{ student_hints }}</span>
+                            </span>
+                        {% else %}
+                            <span style="color: var(--gray-400);">0</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if questions_with_hints|length > 0 %}
+                            <span style="font-weight: 600; color: var(--warning);">{{ questions_with_hints|length }}</span>
+                            <span style="color: var(--gray-500);">/ {{ quiz.questions.count() }}</span>
+                        {% else %}
+                            <span style="color: var(--secondary);">None needed</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% set latest_status = student_attempts[0].status %}
+                        <span class="badge badge-{% if latest_status == 'completed' %}success{% elif latest_status == 'in_progress' %}warning{% else %}danger{% endif %}">
+                            {{ latest_status }}
+                        </span>
+                    </td>
+                    <td onclick="event.stopPropagation();">
+                        <a href="{{ url_for('student_profile', student_id=attempt.student_id) }}" class="btn btn-sm btn-secondary">Profile</a>
+                    </td>
+                </tr>
+                <!-- Expandable details row -->
+                <tr id="details-{{ attempt.student_id }}" class="student-details">
+                    <td colspan="8" style="padding: 1rem 2rem;">
+                        <div style="background: var(--bg-card); border-radius: 8px; padding: 1rem; box-shadow: 0 1px 3px var(--shadow-color, rgba(0,0,0,0.1));">
+                            <h4 style="margin-bottom: 1rem; color: var(--gray-700);">
+                                <span style="margin-right: 0.5rem;">📊</span>
+                                Hint Usage Details for {{ attempt.student.name }}
+                            </h4>
+
+                            {% if questions_with_hints|length > 0 %}
+                            <table style="width: 100%; font-size: 0.875rem;">
+                                <thead>
+                                    <tr style="background: var(--gray-100);">
+                                        <th style="padding: 0.5rem; text-align: left;">Question</th>
+                                        <th style="padding: 0.5rem; text-align: center;">Hints Used</th>
+                                        <th style="padding: 0.5rem; text-align: center;">Result</th>
+                                        <th style="padding: 0.5rem; text-align: left;">Interview Focus</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in questions_with_hints %}
+                                    <tr style="border-bottom: 1px solid var(--gray-200);">
+                                        <td style="padding: 0.5rem;">
+                                            <strong>Q{{ loop.index }}:</strong>
+                                            {{ item.question.get_content().get('question', 'Question')[:60] }}...
+                                        </td>
+                                        <td style="padding: 0.5rem; text-align: center;">
+                                            <span class="hint-badge">{{ item.hints }} hint{{ 's' if item.hints > 1 else '' }}</span>
+                                        </td>
+                                        <td style="padding: 0.5rem; text-align: center;">
+                                            {% if item.correct %}
+                                                <span class="badge badge-success">Correct</span>
+                                            {% else %}
+                                                <span class="badge badge-danger">Incorrect</span>
+                                            {% endif %}
+                                        </td>
+                                        <td style="padding: 0.5rem;">
+                                            {% if item.hints > 2 %}
+                                                <span style="color: var(--danger);">⚠️ Struggled significantly</span>
+                                            {% elif not item.correct %}
+                                                <span style="color: var(--warning);">📝 Needs review</span>
+                                            {% else %}
+                                                <span style="color: var(--gray-500);">✓ Learned with help</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+
+                            <div style="margin-top: 1rem; padding: 0.75rem; background: var(--info-bg, #EEF2FF); border-radius: 6px;">
+                                <strong style="color: var(--primary);">💡 Interview Recommendation:</strong>
+                                <p style="margin: 0.5rem 0 0 0; color: var(--primary-light); font-size: 0.875rem;">
+                                    {% set high_hint_count = questions_with_hints|selectattr('hints', 'gt', 2)|list|length %}
+                                    {% set incorrect_with_hints = questions_with_hints|rejectattr('correct')|list|length %}
+                                    {% if high_hint_count > 0 %}
+                                        Student needed significant help on {{ high_hint_count }} question(s). Focus interview on understanding core concepts.
+                                    {% elif incorrect_with_hints > 0 %}
+                                        Student used hints but still got {{ incorrect_with_hints }} wrong. Clarify these specific topics during interview.
+                                    {% else %}
+                                        Student successfully learned with hints. Good candidate for deeper conceptual questions.
+                                    {% endif %}
+                                </p>
+                            </div>
+                            {% else %}
+                            <div style="padding: 1rem; background: var(--success-bg, #D1FAE5); border-radius: 6px; text-align: center;">
+                                <span style="font-size: 1.5rem;">🌟</span>
+                                <p style="margin: 0.5rem 0 0 0; color: var(--secondary);">
+                                    <strong>No hints used!</strong> This student completed all questions independently.
+                                </p>
+                            </div>
+                            {% endif %}
+
+                            <!-- Attempt History -->
+                            <h4 style="margin: 1.5rem 0 0.75rem 0; color: var(--gray-700);">
+                                <span style="margin-right: 0.5rem;">📝</span>
+                                Attempt History
+                            </h4>
+                            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                                {% for att in student_attempts %}
+                                <div style="padding: 0.5rem 0.75rem; background: var(--gray-100); border-radius: 6px; font-size: 0.8rem;">
+                                    <div><strong>Attempt {{ loop.index }}</strong></div>
+                                    <div style="color: var(--gray-500);">{{ att.started_at.strftime('%m/%d %H:%M') }}</div>
+                                    {% if att.score is not none %}
+                                    <div style="color: {% if att.score / att.max_score >= 0.7 %}var(--secondary){% else %}var(--danger){% endif %};">
+                                        {{ ((att.score / att.max_score) * 100)|round }}%
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                    {% endif %}
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="empty-state">
+            <p>No attempts yet.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Question Performance -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Question Performance</h2>
+    </div>
+
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Question</th>
+                <th>Type</th>
+                <th>Correct Rate</th>
+                <th>Avg Time</th>
+                <th>Hints Used</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for question in quiz.questions %}
+            {% set responses = question.responses.all() %}
+            {% set correct = responses|selectattr('is_correct')|list|length %}
+            {% set total = responses|length %}
+            <tr>
+                <td>{{ question.get_content().get('question', question.get_content().get('title', 'Q' ~ loop.index))[:50] }}...</td>
+                <td><span class="badge badge-primary">{{ question.question_type }}</span></td>
+                <td>
+                    {% if total > 0 %}
+                        <div class="progress-bar" style="width: 80px; display: inline-block; vertical-align: middle;">
+                            <div class="progress-fill" style="width: {{ (correct / total * 100)|round }}%;"></div>
+                        </div>
+                        <span style="margin-left: 0.5rem;">{{ (correct / total * 100)|round }}%</span>
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </td>
+                <td>
+                    {% if responses %}
+                        {{ (responses|sum(attribute='time_spent_seconds') / responses|length)|round(1) }}s
+                    {% else %}
+                        N/A
+                    {% endif %}
+                </td>
+                <td>
+                    {% set hint_count = responses|sum(attribute='hints_used') %}
+                    {% if hint_count > 0 %}
+                        <span class="hint-badge">
+                            <span>💡</span>
+                            <span>{{ hint_count }}</span>
+                        </span>
+                    {% else %}
+                        <span style="color: var(--gray-400);">0</span>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleDetails(rowId) {
+    const row = document.getElementById(rowId);
+    const studentId = rowId.replace('details-', '');
+    const btn = document.getElementById('btn-' + studentId);
+
+    if (row.classList.contains('show')) {
+        row.classList.remove('show');
+        row.style.display = 'none';
+        btn.classList.remove('expanded');
+    } else {
+        // Close other open rows
+        document.querySelectorAll('.student-details.show').forEach(r => {
+            r.classList.remove('show');
+            r.style.display = 'none';
+        });
+        document.querySelectorAll('.expand-btn.expanded').forEach(b => {
+            b.classList.remove('expanded');
+        });
+
+        row.classList.add('show');
+        row.style.display = 'table-row';
+        btn.classList.add('expanded');
+    }
+}
+</script>
+{% endblock %}

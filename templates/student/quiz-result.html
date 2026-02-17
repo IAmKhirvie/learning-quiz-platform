@@ -1,0 +1,213 @@
+{% extends 'base.html' %}
+
+{% block title %}Quiz Results - {{ attempt.quiz.title }}{% endblock %}
+
+{% block content %}
+<div class="quiz-container">
+    <div class="card text-center" style="padding: 3rem;">
+        <h1 style="font-size: 2rem; margin-bottom: 1rem;">Quiz Complete!</h1>
+        <h2>{{ attempt.quiz.title }}</h2>
+
+        <div class="stats-grid mt-3" style="max-width: 500px; margin: 2rem auto;">
+            <div class="stat-card">
+                <div class="stat-value" style="font-size: 3rem;">
+                    {% if attempt.max_score and attempt.max_score > 0 %}
+                        {{ ((attempt.score|default(0) / attempt.max_score) * 100)|round(1) }}%
+                    {% else %}
+                        0%
+                    {% endif %}
+                </div>
+                <div class="stat-label">Score</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value">{{ attempt.score|default(0)|round(1) }}/{{ attempt.max_score|default(0)|round(1) }}</div>
+                <div class="stat-label">Points</div>
+            </div>
+        </div>
+
+        <a href="{{ url_for('student_dashboard') }}" class="btn btn-primary btn-lg">Back to Dashboard</a>
+    </div>
+
+    <!-- Response Details -->
+    <div class="card mt-2">
+        <div class="card-header">
+            <h2 class="card-title">Question Review</h2>
+        </div>
+
+        {% for response in responses %}
+        {% set question = response.question %}
+        {% if question %}
+        {% set content = question.get_content() or {} %}
+        {% set q_type = question.question_type %}
+        {% set correct_answer = question.get_correct_answer() %}
+        {% set student_answer = response.get_student_answer() %}
+
+        <div style="padding: 1rem; border-bottom: 1px solid var(--gray-200);">
+            <div class="flex flex-between flex-center mb-1">
+                <span>
+                    <strong>Q{{ loop.index }}:</strong>
+                    {{ content.get('question', content.get('title', content.get('instructions', 'Question')))[:150] }}
+                </span>
+                <span>
+                    {% if response.is_correct %}
+                        <span class="badge badge-success">Correct (+{{ response.points_earned|round(1) }})</span>
+                    {% else %}
+                        <span class="badge badge-danger">Incorrect</span>
+                    {% endif %}
+                </span>
+            </div>
+            <div style="font-size: 0.875rem; color: var(--gray-500);">
+                <span>Time: {{ (response.time_spent_seconds or 0)|round(1) }}s</span>
+            </div>
+
+            {% if not response.is_correct %}
+            <div style="margin-top: 0.5rem; padding: 0.75rem; background: var(--danger-bg); border-radius: 6px; font-size: 0.875rem; color: var(--text-primary);">
+                <div style="margin-bottom: 0.5rem;">
+                    <strong>Your answer:</strong>
+                    {% if q_type == 'multiple_choice' or q_type == 'image_choice' %}
+                        {% set options = content.get('options', []) if content else [] %}
+                        {% if student_answer is not none and options|length > 0 %}
+                            {% set idx = student_answer|int %}
+                            {% if idx >= 0 and idx < options|length %}
+                                {% set opt = options[idx] %}
+                                {% if opt is mapping %}{{ opt.label or opt.text or 'Option ' ~ (idx + 1) }}{% else %}{{ opt }}{% endif %}
+                            {% else %}
+                                Option {{ idx + 1 }}
+                            {% endif %}
+                        {% else %}
+                            No answer
+                        {% endif %}
+                    {% elif q_type == 'true_false' %}
+                        {{ 'True' if student_answer else 'False' }}
+                    {% elif q_type == 'ordering' %}
+                        {% if student_answer is iterable and student_answer is not string %}
+                            <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0;">
+                            {% for item in student_answer %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                            </ol>
+                        {% else %}
+                            {{ student_answer or 'No answer' }}
+                        {% endif %}
+                    {% elif q_type == 'matching' %}
+                        {% if student_answer is mapping %}
+                            <ul style="margin: 0.5rem 0 0 0; padding: 0; list-style: none;">
+                            {% for k, v in student_answer.items() %}
+                                <li style="margin-bottom: 0.25rem;"><strong>{{ k }}</strong> → {{ v }}</li>
+                            {% endfor %}
+                            </ul>
+                        {% else %}
+                            {{ student_answer or 'No answer' }}
+                        {% endif %}
+                    {% elif q_type == 'fill_blank' or q_type == 'short_answer' %}
+                        {{ student_answer or 'No answer' }}
+                    {% else %}
+                        {{ student_answer or 'No answer' }}
+                    {% endif %}
+                </div>
+                <div>
+                    <strong>Correct answer:</strong>
+                    {% if q_type == 'multiple_choice' or q_type == 'image_choice' %}
+                        {% set options = content.get('options', []) if content else [] %}
+                        {% if options and options|length > 0 %}
+                            {% set idx = correct_answer|int if correct_answer is not none else 0 %}
+                            {% if idx >= 0 and idx < options|length %}
+                                {% set opt = options[idx] %}
+                                {% if opt is mapping %}{{ opt.label or opt.text or 'Option ' ~ (idx + 1) }}{% else %}{{ opt }}{% endif %}
+                            {% else %}
+                                Option {{ idx + 1 }}
+                            {% endif %}
+                        {% else %}
+                            {{ correct_answer }}
+                        {% endif %}
+                    {% elif q_type == 'true_false' %}
+                        {{ 'True' if correct_answer else 'False' }}
+                    {% elif q_type == 'ordering' %}
+                        {% if correct_answer is iterable and correct_answer is not string %}
+                            <ol style="margin: 0.5rem 0 0 1.25rem; padding: 0;">
+                            {% for item in correct_answer %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                            </ol>
+                        {% else %}
+                            {{ correct_answer }}
+                        {% endif %}
+                    {% elif q_type == 'matching' %}
+                        {% if correct_answer is mapping %}
+                            <ul style="margin: 0.5rem 0 0 0; padding: 0; list-style: none;">
+                            {% for k, v in correct_answer.items() %}
+                                <li style="margin-bottom: 0.25rem;"><strong>{{ k }}</strong> → {{ v }}</li>
+                            {% endfor %}
+                            </ul>
+                        {% else %}
+                            {{ correct_answer }}
+                        {% endif %}
+                    {% elif q_type == 'fill_blank' %}
+                        {% if correct_answer is iterable and correct_answer is not string %}
+                            {{ correct_answer|join(' or ') }}
+                        {% else %}
+                            {{ correct_answer }}
+                        {% endif %}
+                    {% elif q_type == 'image_label' %}
+                        {% if correct_answer is iterable and correct_answer is not string %}
+                            {{ correct_answer|join(', ') }}
+                        {% else %}
+                            {{ correct_answer }}
+                        {% endif %}
+                    {% else %}
+                        {{ correct_answer }}
+                    {% endif %}
+                </div>
+
+                <!-- Misconception explanation if available -->
+                {% set misconceptions = question.get_misconceptions() %}
+                {% if misconceptions %}
+                    {% for m in misconceptions %}
+                        {% if m.wrong_answer and student_answer is not none and m.wrong_answer|string == student_answer|string %}
+                        <div style="margin-top: 0.75rem; padding: 0.75rem; background: var(--warning-bg); border-radius: 6px; border-left: 3px solid var(--warning);">
+                            <strong style="color: var(--warning);">Why this is wrong:</strong>
+                            <p style="margin: 0.25rem 0 0 0; color: var(--text-secondary);">{{ m.explanation or m.misconception }}</p>
+                        </div>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+
+                <!-- Learning resource if available -->
+                {% if question.resource_url %}
+                <div style="margin-top: 0.75rem; padding: 0.75rem; background: var(--primary-bg); border-radius: 6px; border-left: 3px solid var(--primary);">
+                    <strong style="color: var(--primary);">Need help with this topic?</strong>
+                    <p style="margin: 0.25rem 0 0 0;">
+                        <a href="{{ question.resource_url }}" target="_blank" style="color: var(--primary); text-decoration: underline;">
+                            {{ question.resource_title or 'View Learning Resource' }}
+                        </a>
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div style="padding: 1rem; border-bottom: 1px solid var(--gray-200);">
+            <span class="badge badge-secondary">Question no longer available</span>
+        </div>
+        {% endif %}
+        {% endfor %}
+    </div>
+
+    <!-- Retry option if allowed -->
+    {% if attempt.quiz.allow_retries %}
+        {% if attempt.quiz.max_retries == 0 or attempt_count < attempt.quiz.max_retries %}
+        <div class="card mt-2" style="text-align: center; padding: 1.5rem;">
+            <p style="margin-bottom: 1rem;">Want to try again?</p>
+            <form method="POST" action="{{ url_for('start_quiz', quiz_id=attempt.quiz.id) }}" style="display: inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-primary">Retry Quiz</button>
+            </form>
+            <p style="margin-top: 0.5rem; font-size: 0.875rem; color: var(--gray-500);">
+                Attempt {{ attempt_count }} of {{ attempt.quiz.max_retries if attempt.quiz.max_retries > 0 else 'unlimited' }}
+            </p>
+        </div>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

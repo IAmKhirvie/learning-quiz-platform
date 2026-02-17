@@ -1,0 +1,228 @@
+{% extends 'base.html' %}
+
+{% block title %}Focus & Attention Breakdown{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>Focus & Attention Breakdown</h1>
+        <p style="color: var(--gray-500);">Analyze student engagement and attention during quizzes</p>
+    </div>
+    <a href="{{ url_for('teacher_students') }}" class="btn btn-secondary">Back to All Students</a>
+</div>
+
+<!-- Summary Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--danger);">{{ total_focus_lost }}</div>
+        <div class="stat-label">Total Focus Lost Events</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--danger);">{{ students_with_issues }}</div>
+        <div class="stat-label">Students with Issues</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" style="color: var(--secondary);">{{ students_good_focus }}</div>
+        <div class="stat-label">Excellent Focus</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ students|length }}</div>
+        <div class="stat-label">Total Students</div>
+    </div>
+</div>
+
+<!-- Insights -->
+<div class="grid grid-2 mt-2">
+    <!-- Students Needing Attention -->
+    <div class="card">
+        <div class="card-header" style="background: var(--danger-bg);">
+            <h2 class="card-title" style="color: var(--danger);">Needs Attention (Focus Issues)</h2>
+        </div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Student</th>
+                    <th>Focus Lost</th>
+                    <th>Long Pauses</th>
+                    <th>Avg Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in students[:10] if item.focus_lost > 2 %}
+                <tr>
+                    <td>
+                        {% if loop.index <= 3 %}
+                            <span style="font-size: 1.25rem; color: var(--danger);">{% if loop.index == 1 %}⚠️{% elif loop.index == 2 %}⚠{% else %}!{% endif %}</span>
+                        {% else %}
+                            {{ loop.index }}
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=item.student.id) }}" style="color: inherit;">
+                            <strong>{{ item.student.name }}</strong>
+                        </a>
+                        <br><span style="font-size: 0.75rem; color: var(--gray-500);">{{ item.class.name }}</span>
+                    </td>
+                    <td>
+                        <span class="badge badge-danger" style="font-size: 1rem; padding: 0.25rem 0.75rem;">
+                            {{ item.focus_lost }}x
+                        </span>
+                    </td>
+                    <td>{{ item.pause_events }}</td>
+                    <td>
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: var(--secondary);">No students with focus issues - great job!</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Excellent Focus -->
+    <div class="card">
+        <div class="card-header" style="background: var(--success-bg);">
+            <h2 class="card-title" style="color: var(--secondary);">Excellent Focus (Stayed on Task)</h2>
+        </div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Class</th>
+                    <th>Quizzes</th>
+                    <th>Avg Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in students|reverse if item.focus_lost <= 1 and item.total_attempts > 0 %}
+                {% if loop.index <= 10 %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=item.student.id) }}" style="color: inherit;">
+                            <strong>{{ item.student.name }}</strong>
+                        </a>
+                        {% if item.focus_lost == 0 %}
+                            <span style="color: var(--secondary); margin-left: 0.25rem;">⭐</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ item.class.name }}</td>
+                    <td>{{ item.completed_quizzes }}</td>
+                    <td>
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    </td>
+                </tr>
+                {% endif %}
+                {% else %}
+                <tr>
+                    <td colspan="4" style="text-align: center; color: var(--gray-500);">No data yet</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Full Rankings -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">All Students - Focus Analysis</h2>
+        <p style="font-size: 0.875rem; color: var(--gray-500);">Sorted by focus issues (most to least)</p>
+    </div>
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Student</th>
+                <th>Class</th>
+                <th>Focus Lost</th>
+                <th>Focus Returned</th>
+                <th>Long Pauses</th>
+                <th>Focus Score</th>
+                <th>Quizzes</th>
+                <th>Avg Score</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in students %}
+            <tr style="{% if item.focus_lost > 5 %}background: var(--danger-bg);{% elif item.focus_lost > 2 %}background: var(--warning-bg);{% elif item.focus_lost == 0 and item.total_attempts > 0 %}background: var(--success-bg);{% endif %}">
+                <td>{{ loop.index }}</td>
+                <td><strong>{{ item.student.name }}</strong></td>
+                <td>{{ item.class.name }}</td>
+                <td>
+                    {% if item.focus_lost > 2 %}
+                        <span style="color: var(--danger); font-weight: 600;">{{ item.focus_lost }}x</span>
+                    {% elif item.focus_lost > 0 %}
+                        <span style="color: var(--warning);">{{ item.focus_lost }}x</span>
+                    {% else %}
+                        <span style="color: var(--secondary);">✓ None</span>
+                    {% endif %}
+                </td>
+                <td>{{ item.focus_gained }}</td>
+                <td>{{ item.pause_events }}</td>
+                <td>
+                    {% if item.focus_score == 0 and item.total_attempts > 0 %}
+                        <span class="badge badge-success">Excellent</span>
+                    {% elif item.focus_score <= 2 %}
+                        <span class="badge badge-primary">Good</span>
+                    {% elif item.focus_score <= 5 %}
+                        <span class="badge badge-warning">Fair</span>
+                    {% else %}
+                        <span class="badge badge-danger">Poor</span>
+                    {% endif %}
+                </td>
+                <td>{{ item.completed_quizzes }}/{{ item.total_attempts }}</td>
+                <td>
+                    {% if item.avg_score > 0 %}
+                        <span class="badge badge-{% if item.avg_score >= 80 %}success{% elif item.avg_score >= 60 %}warning{% else %}danger{% endif %}">
+                            {{ item.avg_score }}%
+                        </span>
+                    {% else %}
+                        <span style="color: var(--gray-400);">-</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <a href="{{ url_for('student_profile', student_id=item.student.id) }}" class="btn btn-sm btn-primary">Profile</a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Understanding Focus Data -->
+<div class="card mt-2" style="background: var(--info-bg); border: 1px solid var(--primary);">
+    <div class="card-header" style="border-bottom: 1px solid var(--primary-light);">
+        <h2 class="card-title" style="color: var(--primary);">Understanding Focus Data</h2>
+    </div>
+    <div style="padding: 1.5rem;">
+        <div class="grid grid-2" style="gap: 1.5rem;">
+            <div>
+                <h4 style="margin-bottom: 0.75rem; color: var(--text-primary);">What We Track</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.8;">
+                    <li><strong>Focus Lost:</strong> When student switches tabs or leaves the quiz page</li>
+                    <li><strong>Focus Returned:</strong> When student returns to the quiz</li>
+                    <li><strong>Long Pauses:</strong> Extended periods of inactivity (thinking or distracted)</li>
+                    <li><strong>Focus Score:</strong> Combined metric (lower is better)</li>
+                </ul>
+            </div>
+            <div>
+                <h4 style="margin-bottom: 0.75rem; color: var(--text-primary);">Interview Implications</h4>
+                <ul style="margin: 0; padding-left: 1.25rem; color: var(--text-secondary); line-height: 1.8;">
+                    <li><span style="color: var(--danger);">High focus issues:</span> Keep interview segments short, check engagement frequently</li>
+                    <li><span style="color: var(--warning);">Moderate issues:</span> Standard format with occasional check-ins</li>
+                    <li><span style="color: var(--secondary);">Excellent focus:</span> Can handle longer, in-depth discussions</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

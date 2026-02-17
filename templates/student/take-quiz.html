@@ -1,0 +1,1121 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ quiz.title }}{% endblock %}
+
+{% block head %}
+<style>
+    .image-option {
+        display: inline-block;
+        margin: 0.5rem;
+        padding: 0.5rem;
+        border: 3px solid var(--gray-200);
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+        background: var(--bg-card);
+    }
+    .image-option:hover {
+        border-color: var(--primary);
+    }
+    .image-option.selected {
+        border-color: var(--primary);
+        background: var(--primary-bg);
+        box-shadow: 0 0 0 3px var(--primary-bg);
+    }
+    .image-option img {
+        max-width: 150px;
+        max-height: 150px;
+        display: block;
+    }
+    .hotspot-container {
+        position: relative;
+        display: inline-block;
+    }
+    .hotspot-container img {
+        max-width: 100%;
+        cursor: crosshair;
+    }
+    .hotspot-marker {
+        position: absolute;
+        width: 30px;
+        height: 30px;
+        background: var(--primary);
+        border: 3px solid white;
+        border-radius: 50%;
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        box-shadow: 0 0 0 4px var(--primary-bg), 0 2px 8px var(--shadow-color);
+        animation: hotspot-pulse 1.5s infinite;
+    }
+    @keyframes hotspot-pulse {
+        0%, 100% { transform: translate(-50%, -50%) scale(1); }
+        50% { transform: translate(-50%, -50%) scale(1.1); }
+    }
+    .order-item-drag {
+        padding: 0.75rem 1rem;
+        background: var(--bg-card);
+        border: 1px solid var(--gray-300);
+        border-radius: 8px;
+        margin-bottom: 0.5rem;
+        cursor: grab;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        color: var(--text-primary);
+    }
+    .order-item-drag:active {
+        cursor: grabbing;
+    }
+    .order-item-drag .drag-handle {
+        color: var(--gray-500);
+    }
+    .matching-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+    .match-item {
+        padding: 0.75rem;
+        background: var(--bg-card);
+        border-radius: 8px;
+    }
+    .label-input-group {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+    }
+    /* Hint Button Styles */
+    .hint-section {
+        margin-top: 1.5rem;
+        padding-top: 1rem;
+        border-top: 1px dashed var(--gray-300);
+    }
+    .hint-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.625rem 1rem;
+        background: var(--warning-bg);
+        color: var(--warning);
+        border: 2px solid var(--warning);
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        box-shadow: 0 2px 4px var(--shadow-color);
+    }
+    .hint-btn:hover {
+        background: var(--warning);
+        color: white;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px var(--shadow-color);
+    }
+    .hint-btn:disabled {
+        background: var(--gray-100);
+        color: var(--gray-400);
+        border-color: var(--gray-300);
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+    }
+    .hint-btn .hint-icon {
+        font-size: 1.1rem;
+    }
+    .hint-counter {
+        display: inline-block;
+        padding: 0.125rem 0.5rem;
+        background: var(--bg-secondary);
+        border-radius: 12px;
+        font-size: 0.75rem;
+        margin-left: 0.25rem;
+    }
+    .hint-box {
+        margin-top: 1rem;
+        background: var(--warning-bg);
+        border: 1px solid var(--warning);
+        border-radius: 10px;
+        padding: 1rem;
+        animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-10px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    .hint-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.75rem;
+        padding: 0.75rem;
+        background: var(--bg-card);
+        border-radius: 8px;
+        margin-bottom: 0.5rem;
+    }
+    .hint-item:last-child {
+        margin-bottom: 0;
+    }
+    .hint-number {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        background: var(--warning);
+        color: white;
+        border-radius: 50%;
+        font-size: 0.75rem;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+    .hint-text {
+        color: var(--text-primary);
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+    .hint-info {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        background: var(--bg-secondary);
+        border-radius: 6px;
+        font-size: 0.8rem;
+        color: var(--warning);
+    }
+    .hint-info-icon {
+        font-size: 1rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="quiz-container">
+    <!-- Quiz Header -->
+    <div class="quiz-header">
+        <div>
+            <h2>{{ quiz.title }}</h2>
+            <span class="badge badge-primary">{{ quiz.quiz_type }}</span>
+        </div>
+        <div class="quiz-progress">
+            <span id="progress-text">Question 1 of {{ questions|length }}</span>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progress-fill" style="width: {{ 100 / questions|length }}%;"></div>
+            </div>
+            {% if quiz.time_limit %}
+            <div class="timer" id="timer">{{ quiz.time_limit // 60 }}:{{ '%02d' % (quiz.time_limit % 60) }}</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Question Container -->
+    <div id="question-container">
+        <!-- Questions will be rendered here by JavaScript -->
+    </div>
+
+    <!-- Navigation -->
+    <div class="flex flex-between mt-2">
+        <button id="prev-btn" class="btn btn-secondary" disabled>Previous</button>
+        <button id="next-btn" class="btn btn-primary">Next</button>
+        <button id="submit-btn" class="btn btn-success" style="display: none;">Submit Quiz</button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const attemptId = {{ attempt.id }};
+const quizType = '{{ quiz.quiz_type }}';
+const questions = {{ questions|tojson }};
+const csrfToken = '{{ csrf_token() }}';
+const showHints = {{ 'true' if quiz.show_hints else 'false' }};
+const timeLimit = {{ quiz.time_limit or 0 }};
+
+let currentQuestion = 0;
+let answers = {};
+let questionStartTime = Date.now();
+let hintsUsed = {};
+let timerInterval = null;
+let remainingTime = timeLimit;
+
+// Behavior tracking - fire and forget, don't block quiz
+function logEvent(eventType, eventData = {}) {
+    if (!eventType) return;
+
+    fetch('/api/behavior/event', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify({
+            attempt_id: attemptId,
+            question_id: questions[currentQuestion]?.id || null,
+            event_type: eventType,
+            event_data: eventData
+        })
+    }).catch(() => {}); // Silently ignore errors - don't break quiz
+}
+
+// Track focus
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        logEvent('focus_lost');
+    } else {
+        logEvent('focus_gained');
+    }
+});
+
+// Timer
+function startTimer() {
+    if (!timeLimit) return;
+
+    timerInterval = setInterval(() => {
+        remainingTime--;
+        const minutes = Math.floor(remainingTime / 60);
+        const seconds = remainingTime % 60;
+        const timerEl = document.getElementById('timer');
+        if (timerEl) {
+            timerEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+
+            if (remainingTime <= 60) {
+                timerEl.classList.add('danger');
+            } else if (remainingTime <= 120) {
+                timerEl.classList.add('warning');
+            }
+        }
+
+        if (remainingTime <= 0) {
+            clearInterval(timerInterval);
+            submitQuiz(true);
+        }
+    }, 1000);
+}
+
+// Render question
+function renderQuestion(index) {
+    const q = questions[index];
+    const container = document.getElementById('question-container');
+
+    logEvent('question_started', { question_index: index });
+    questionStartTime = Date.now();
+
+    let html = `<div class="question-card" id="question-${index}">`;
+    html += `<div class="flex flex-between mb-2">
+        <span class="badge badge-primary">${formatTypeName(q.type)}</span>
+        <span style="color: var(--gray-500);">${q.points} point${q.points !== 1 ? 's' : ''}</span>
+    </div>`;
+
+    switch (q.type) {
+        case 'multiple_choice':
+            html += renderMultipleChoice(q, index);
+            break;
+        case 'true_false':
+            html += renderTrueFalse(q, index);
+            break;
+        case 'fill_blank':
+            html += renderFillBlank(q, index);
+            break;
+        case 'short_answer':
+            html += renderShortAnswer(q, index);
+            break;
+        case 'matching':
+            html += renderMatching(q, index);
+            break;
+        case 'ordering':
+            html += renderOrdering(q, index);
+            break;
+        case 'image_choice':
+            html += renderImageChoice(q, index);
+            break;
+        case 'image_label':
+            html += renderImageLabel(q, index);
+            break;
+        case 'image_hotspot':
+            html += renderImageHotspot(q, index);
+            break;
+        case 'step_problem':
+            html += renderStepProblem(q, index);
+            break;
+        default:
+            html += `<p class="question-text">${q.content.question || 'Unknown question type'}</p>`;
+    }
+
+    // Hints - always show if enabled (unlimited hints, tracking is hidden from students)
+    if (showHints) {
+        const currentHint = hintsUsed[q.id] ? hintsUsed[q.id].hint : null;
+
+        html += `<div class="hint-section">`;
+
+        // Hint button - always available
+        html += `<button class="hint-btn" onclick="requestHint(${q.id})" id="hint-btn-${q.id}">
+            <span class="hint-icon">💡</span>
+            <span>${currentHint ? 'Get Another Hint' : 'Need a Hint?'}</span>
+        </button>`;
+
+        // Display current hint only (not showing count or history)
+        if (currentHint) {
+            html += `<div class="hint-box">
+                <div class="hint-item">
+                    <span class="hint-number">💡</span>
+                    <span class="hint-text">${currentHint}</span>
+                </div>
+            </div>`;
+        }
+
+        html += `</div>`;
+    }
+
+    html += `</div>`;
+    container.innerHTML = html;
+
+    // Update progress
+    document.getElementById('progress-text').textContent = `Question ${index + 1} of ${questions.length}`;
+    document.getElementById('progress-fill').style.width = `${((index + 1) / questions.length) * 100}%`;
+
+    // Update buttons
+    document.getElementById('prev-btn').disabled = index === 0;
+    if (index === questions.length - 1) {
+        document.getElementById('next-btn').style.display = 'none';
+        document.getElementById('submit-btn').style.display = 'inline-flex';
+    } else {
+        document.getElementById('next-btn').style.display = 'inline-flex';
+        document.getElementById('submit-btn').style.display = 'none';
+    }
+
+    // Restore saved answer and setup interactions
+    setTimeout(() => {
+        restoreAnswer(q, index);
+        setupInteractions(q, index);
+    }, 50);
+}
+
+function formatTypeName(type) {
+    return type.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+// Helper to render question image if present
+function renderQuestionImage(q) {
+    if (q.content && q.content.image_url) {
+        const credit = q.content.image_credit || '';
+        const license = q.content.image_license || '';
+        const attribution = q.content.image_attribution || '';
+
+        // Use full attribution if available, otherwise build from credit/license
+        let attrText = '';
+        if (attribution) {
+            attrText = attribution;
+        } else if (credit) {
+            attrText = `Image: ${credit}${license ? ' | License: ' + license : ''}`;
+        }
+
+        return `<div style="text-align: center; margin: 1rem 0;">
+            <img src="${q.content.image_url}" alt="Question image"
+                 style="max-width: 100%; max-height: 300px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);"
+                 onerror="this.src='https://via.placeholder.com/400x300?text=Image+not+available'">
+            ${attrText ? `<p style="font-size: 0.65rem; color: var(--gray-400); margin-top: 0.5rem; font-style: italic;">${attrText}</p>` : ''}
+        </div>`;
+    }
+    return '';
+}
+
+function renderMultipleChoice(q, index) {
+    const questionText = q.content?.question || q.content?.text || 'Question not available';
+    const options = q.content?.options || ['Option A', 'Option B', 'Option C', 'Option D'];
+    let html = `<p class="question-text">${questionText}</p>`;
+    html += renderQuestionImage(q);
+    html += `<div class="options-list">`;
+    options.forEach((opt, i) => {
+        const letter = String.fromCharCode(65 + i);
+        const optText = opt || `Option ${letter}`;
+        html += `<div class="option-item" data-value="${i}" onclick="selectOption(${index}, ${i})">
+            <div class="option-marker">${letter}</div>
+            <span>${optText}</span>
+        </div>`;
+    });
+    html += `</div>`;
+    return html;
+}
+
+function renderTrueFalse(q, index) {
+    const questionText = q.content?.question || q.content?.text || 'True or False?';
+    let html = `<p class="question-text">${questionText}</p>`;
+    html += renderQuestionImage(q);
+    html += `<div class="options-list">`;
+    html += `<div class="option-item" data-value="true" onclick="selectTF(${index}, true)">
+        <div class="option-marker">T</div>
+        <span>True</span>
+    </div>`;
+    html += `<div class="option-item" data-value="false" onclick="selectTF(${index}, false)">
+        <div class="option-marker">F</div>
+        <span>False</span>
+    </div>`;
+    html += `</div>`;
+    return html;
+}
+
+function renderFillBlank(q, index) {
+    const rawQuestion = q.content?.question || q.content?.text || 'Fill in the blank: ___';
+    const questionText = rawQuestion.replace(/___/g, '<span style="border-bottom: 2px solid var(--primary); padding: 0 20px;">______</span>');
+    let html = `<p class="question-text">${questionText}</p>`;
+    html += renderQuestionImage(q);
+    html += `<input type="text" class="form-input" id="fill-answer-${index}"
+        placeholder="Type your answer"
+        oninput="saveFillAnswer(${index}, this.value)"
+        style="max-width: 400px;">`;
+    return html;
+}
+
+function renderShortAnswer(q, index) {
+    const questionText = q.content?.question || q.content?.text || 'Provide your answer:';
+    let html = `<p class="question-text">${questionText}</p>`;
+    html += renderQuestionImage(q);
+    html += `<textarea class="form-input" id="short-answer-${index}" rows="4"
+        placeholder="Type your answer here..."
+        oninput="saveShortAnswer(${index}, this.value)"></textarea>`;
+    return html;
+}
+
+function renderMatching(q, index) {
+    const instructions = q.content?.instructions || q.content?.question || 'Match the items:';
+    let html = `<p class="question-text">${instructions}</p>`;
+    html += renderQuestionImage(q);
+
+    // Handle different pair formats - pairs can be:
+    // 1. Array of {left, right} objects
+    // 2. Object like {"Term": "Definition", ...}
+    let pairs = [];
+    const pairsData = q.content?.pairs || q.content?.correct_answer;
+
+    if (Array.isArray(pairsData)) {
+        pairs = pairsData.map(p => ({
+            left: p.left || p.key || Object.keys(p)[0] || '',
+            right: p.right || p.value || Object.values(p)[0] || ''
+        }));
+    } else if (pairsData && typeof pairsData === 'object') {
+        pairs = Object.entries(pairsData).map(([left, right]) => ({left, right}));
+    }
+
+    // Filter out empty pairs
+    pairs = pairs.filter(p => p.left && p.right);
+
+    if (pairs.length === 0) {
+        return html + '<p style="color: var(--gray-500);">No matching pairs available</p>';
+    }
+
+    // Store pairs for answer saving
+    q._parsedPairs = pairs;
+
+    // Get shuffled right-side options
+    const rightOptions = shuffleArray(pairs.map(p => p.right));
+
+    html += `<div style="margin-top: 1rem;">`;
+    pairs.forEach((pair, i) => {
+        html += `<div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; padding: 0.75rem; background: var(--bg-card); border: 1px solid var(--gray-200); border-radius: 8px;">
+            <div style="flex: 1; font-weight: 600; color: var(--text-primary);">${pair.left}</div>
+            <div style="color: var(--gray-500);">→</div>
+            <select class="form-select" id="match-${index}-${i}" data-left="${pair.left}" onchange="saveMatchAnswer(${index})" style="flex: 1;">
+                <option value="">Select match...</option>
+                ${rightOptions.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+            </select>
+        </div>`;
+    });
+    html += `</div>`;
+    return html;
+}
+
+function renderOrdering(q, index) {
+    // Handle different ordering item formats
+    let items = q.content?.items || q.content?.correct_answer || [];
+    if (!Array.isArray(items)) items = [];
+
+    const instructions = q.content?.instructions || q.content?.question || 'Put the items in the correct order:';
+    let html = `<p class="question-text">${instructions}</p>`;
+    html += renderQuestionImage(q);
+
+    if (items.length === 0) {
+        return html + '<p style="color: var(--gray-500);">No items available to order</p>';
+    }
+
+    const shuffledItems = shuffleArray([...items]);
+    html += `<div id="order-container-${index}">`;
+    shuffledItems.forEach((item, i) => {
+        html += `<div class="order-item-drag" draggable="true" data-value="${item}" data-original-index="${items.indexOf(item)}">
+            <span class="drag-handle">☰</span>
+            <span>${item}</span>
+        </div>`;
+    });
+    html += `</div>`;
+    html += `<small style="color: var(--gray-500);">Drag items to reorder</small>`;
+    return html;
+}
+
+function renderImageChoice(q, index) {
+    const questionText = q.content?.question || q.content?.text || 'Choose the correct image:';
+    const options = q.content?.options || [];
+    const imageUrl = q.content?.image_url;
+    let html = `<p class="question-text">${questionText}</p>`;
+
+    // Debug logging
+    console.log('renderImageChoice - Question:', q.id, 'Options:', options, 'ImageUrl:', imageUrl);
+
+    // Check if we have proper image options (array of {url, label})
+    const hasImageOptions = options.length > 0 && options[0]?.url;
+
+    if (hasImageOptions) {
+        // Proper image choice: multiple images to choose from
+        html += `<div style="text-align: center;">`;
+        options.forEach((opt, i) => {
+            const url = opt?.url || 'https://via.placeholder.com/150?text=Image';
+            const label = opt?.label || 'Option ' + (i+1);
+            html += `<div class="image-option" data-value="${i}" onclick="selectImageOption(${index}, ${i})">
+                <img src="${url}" alt="${label}" onerror="this.src='https://via.placeholder.com/150?text=Image'">
+                ${opt?.label ? `<p style="margin-top: 0.5rem; font-size: 0.875rem;">${opt.label}</p>` : ''}
+            </div>`;
+        });
+        html += `</div>`;
+    } else if (options.length > 0) {
+        // Has text options - show image (if available) with text options below
+        if (imageUrl) {
+            html += `<div style="text-align: center; margin-bottom: 1rem;" id="img-container-${index}">
+                <img src="${imageUrl}" alt="Question image"
+                    style="max-width: 100%; max-height: 300px; border-radius: 8px;"
+                    onerror="handleImageError(this, ${index})">
+            </div>`;
+        }
+        html += `<div class="options-list">`;
+        options.forEach((opt, i) => {
+            const label = typeof opt === 'string' ? opt : (opt?.label || 'Option ' + (i+1));
+            html += `<div class="option-item" data-value="${i}" onclick="selectImageOption(${index}, ${i})">
+                <div class="option-marker">${String.fromCharCode(65 + i)}</div>
+                <span>${label}</span>
+            </div>`;
+        });
+        html += `</div>`;
+    } else if (imageUrl) {
+        // Only has image, no options - show image with placeholder message
+        html += `<div style="text-align: center; margin-bottom: 1rem;" id="img-container-${index}">
+            <img src="${imageUrl}" alt="Question image"
+                style="max-width: 100%; max-height: 300px; border-radius: 8px;"
+                onerror="handleImageError(this, ${index})">
+        </div>`;
+        html += `<p style="color: var(--gray-500);">No options available for this question</p>`;
+    } else {
+        html += `<div style="text-align: center;">`;
+        html += `<p style="color: var(--gray-500);">No image or options available</p>`;
+        html += `</div>`;
+    }
+    return html;
+}
+
+function renderImageLabel(q, index) {
+    const instructions = q.content?.instructions || 'Label the parts of the image:';
+    const imageUrl = q.content?.image_url || 'https://via.placeholder.com/400x300?text=Image';
+    const labelCount = q.content?.label_count || 3;
+    let html = `<p class="question-text">${instructions}</p>`;
+    html += `<div style="text-align: center; margin-bottom: 1rem;">
+        <img src="${imageUrl}" alt="Image to label" style="max-width: 100%; max-height: 300px;" onerror="this.src='https://via.placeholder.com/400x300?text=Image'">
+    </div>`;
+    html += `<div>`;
+    for (let i = 0; i < labelCount; i++) {
+        html += `<div class="label-input-group">
+            <span style="width: 80px;">Part ${i + 1}:</span>
+            <input type="text" class="form-input imglabel-input" id="label-${index}-${i}"
+                placeholder="Enter label" oninput="saveLabelAnswer(${index})">
+        </div>`;
+    }
+    html += `</div>`;
+    return html;
+}
+
+function renderImageHotspot(q, index) {
+    const question = q.content?.question || 'Click on the correct area:';
+    const imageUrl = q.content?.image_url || 'https://via.placeholder.com/500x400?text=Image';
+    let html = `<p class="question-text">${question}</p>`;
+    html += `<div class="hotspot-container" id="hotspot-${index}" onclick="handleHotspotClick(event, ${index})">
+        <img src="${imageUrl}" alt="Click on the correct area" style="max-width: 100%;" onerror="this.src='https://via.placeholder.com/500x400?text=Image'">
+        <div class="hotspot-marker" id="hotspot-marker-${index}" style="display: none;"></div>
+    </div>`;
+    html += `<small style="color: var(--gray-500);">Click on the image to mark your answer</small>`;
+    return html;
+}
+
+function renderStepProblem(q, index) {
+    const title = q.content?.title || 'Step-by-Step Problem';
+    const problem = q.content?.problem || 'Solve the following:';
+    const steps = q.content?.steps || [];
+    let html = `<h3 class="question-text">${title}</h3>`;
+    html += `<p style="margin-bottom: 1rem;">${problem}</p>`;
+
+    if (steps.length === 0) {
+        return html + `<p style="color: var(--gray-500);">No steps available</p>`;
+    }
+
+    html += `<div class="steps-container">`;
+
+    const currentStep = answers[q.id]?.currentStep || 0;
+
+    steps.forEach((step, i) => {
+        const isActive = i === currentStep;
+        const isCompleted = i < currentStep;
+        const stepAnswer = answers[q.id]?.steps?.[i];
+
+        html += `<div class="step-item ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}">
+            <div class="step-header">
+                <span class="step-number">${i + 1}</span>
+                <span>${step.instruction}</span>
+            </div>`;
+
+        if (isActive) {
+            html += `<input type="text" class="form-input mt-1" id="step-answer-${index}-${i}"
+                placeholder="Enter your answer"
+                value="${stepAnswer || ''}">
+            <button class="btn btn-sm btn-primary mt-1" onclick="checkStep(${index}, ${i})">Check Step</button>`;
+        } else if (isCompleted) {
+            html += `<p style="color: var(--secondary); margin-top: 0.5rem;">${stepAnswer}</p>`;
+        }
+
+        html += `</div>`;
+    });
+
+    html += `</div>`;
+    return html;
+}
+
+function shuffleArray(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+    return array;
+}
+
+function restoreAnswer(q, index) {
+    const saved = answers[q.id];
+    if (!saved) return;
+
+    switch (q.type) {
+        case 'multiple_choice':
+            const mcSelected = document.querySelector(`.option-item[data-value="${saved}"]`);
+            if (mcSelected) mcSelected.classList.add('selected');
+            break;
+        case 'true_false':
+            const tfSelected = document.querySelector(`.option-item[data-value="${saved}"]`);
+            if (tfSelected) tfSelected.classList.add('selected');
+            break;
+        case 'fill_blank':
+            const fillInput = document.getElementById(`fill-answer-${index}`);
+            if (fillInput) fillInput.value = saved;
+            break;
+        case 'short_answer':
+            const shortInput = document.getElementById(`short-answer-${index}`);
+            if (shortInput) shortInput.value = saved;
+            break;
+        case 'image_choice':
+            // Check both image-option and option-item classes
+            const imgSelected = document.querySelector(`.image-option[data-value="${saved}"]`) ||
+                               document.querySelector(`.option-item[data-value="${saved}"]`);
+            if (imgSelected) imgSelected.classList.add('selected');
+            break;
+        case 'image_hotspot':
+            if (saved && saved.x !== undefined) {
+                const marker = document.getElementById(`hotspot-marker-${index}`);
+                if (marker) {
+                    marker.style.left = saved.x + '%';
+                    marker.style.top = saved.y + '%';
+                    marker.style.display = 'block';
+                }
+            }
+            break;
+        case 'matching':
+            // Restore matching dropdown selections
+            if (saved && typeof saved === 'object') {
+                Object.entries(saved).forEach(([leftTerm, rightValue]) => {
+                    let i = 0;
+                    while (true) {
+                        const select = document.getElementById(`match-${index}-${i}`);
+                        if (!select) break;
+                        if (select.dataset.left === leftTerm) {
+                            select.value = rightValue;
+                            break;
+                        }
+                        i++;
+                    }
+                });
+            }
+            break;
+        case 'ordering':
+            // Restore ordering by reordering DOM elements
+            if (Array.isArray(saved) && saved.length > 0) {
+                const container = document.getElementById(`order-container-${index}`);
+                if (container) {
+                    saved.forEach(value => {
+                        const item = container.querySelector(`.order-item-drag[data-value="${value}"]`);
+                        if (item) container.appendChild(item);
+                    });
+                }
+            }
+            break;
+        case 'image_label':
+            // Restore label inputs
+            if (Array.isArray(saved)) {
+                saved.forEach((label, i) => {
+                    const input = document.getElementById(`label-${index}-${i}`);
+                    if (input) input.value = label;
+                });
+            }
+            break;
+        case 'step_problem':
+            // Step problems restore via currentStep which is already in answers
+            // The renderStepProblem function reads from answers[q.id].currentStep
+            break;
+    }
+}
+
+function setupInteractions(q, index) {
+    // Setup drag-and-drop for ordering questions
+    if (q.type === 'ordering') {
+        const container = document.getElementById(`order-container-${index}`);
+        if (container) {
+            setupDragAndDrop(container, index);
+        }
+    }
+}
+
+function setupDragAndDrop(container, questionIndex) {
+    let draggedItem = null;
+
+    container.querySelectorAll('.order-item-drag').forEach(item => {
+        item.addEventListener('dragstart', () => {
+            draggedItem = item;
+            setTimeout(() => item.style.opacity = '0.5', 0);
+        });
+
+        item.addEventListener('dragend', () => {
+            setTimeout(() => {
+                item.style.opacity = '1';
+                draggedItem = null;
+                saveOrderAnswer(questionIndex);
+            }, 0);
+        });
+
+        item.addEventListener('dragover', e => {
+            e.preventDefault();
+        });
+
+        item.addEventListener('dragenter', e => {
+            e.preventDefault();
+            if (item !== draggedItem) {
+                item.style.borderTop = '2px solid var(--primary)';
+            }
+        });
+
+        item.addEventListener('dragleave', () => {
+            item.style.borderTop = '';
+        });
+
+        item.addEventListener('drop', e => {
+            e.preventDefault();
+            item.style.borderTop = '';
+            if (item !== draggedItem) {
+                const allItems = [...container.querySelectorAll('.order-item-drag')];
+                const draggedIdx = allItems.indexOf(draggedItem);
+                const targetIdx = allItems.indexOf(item);
+                if (draggedIdx < targetIdx) {
+                    item.parentNode.insertBefore(draggedItem, item.nextSibling);
+                } else {
+                    item.parentNode.insertBefore(draggedItem, item);
+                }
+            }
+        });
+    });
+}
+
+// Answer handlers
+function selectOption(questionIndex, optionIndex) {
+    const q = questions[questionIndex];
+    const oldAnswer = answers[q.id];
+
+    document.querySelectorAll('.option-item').forEach(el => el.classList.remove('selected'));
+    document.querySelector(`.option-item[data-value="${optionIndex}"]`).classList.add('selected');
+    answers[q.id] = optionIndex;
+
+    if (oldAnswer !== undefined && oldAnswer !== optionIndex) {
+        logEvent('answer_changed', { from: oldAnswer, to: optionIndex });
+    }
+}
+
+function selectTF(questionIndex, value) {
+    const q = questions[questionIndex];
+    document.querySelectorAll('.option-item').forEach(el => el.classList.remove('selected'));
+    document.querySelector(`.option-item[data-value="${value}"]`).classList.add('selected');
+    answers[q.id] = value;
+}
+
+function saveFillAnswer(questionIndex, value) {
+    const q = questions[questionIndex];
+    answers[q.id] = value;
+}
+
+function saveShortAnswer(questionIndex, value) {
+    const q = questions[questionIndex];
+    answers[q.id] = value;
+}
+
+function saveMatchAnswer(questionIndex) {
+    const q = questions[questionIndex];
+    const result = {};
+
+    // Find all match selects for this question
+    let i = 0;
+    while (true) {
+        const select = document.getElementById(`match-${questionIndex}-${i}`);
+        if (!select) break;
+
+        const leftTerm = select.dataset.left;
+        if (leftTerm && select.value) {
+            result[leftTerm] = select.value;
+        }
+        i++;
+    }
+
+    answers[q.id] = result;
+}
+
+function saveOrderAnswer(questionIndex) {
+    const q = questions[questionIndex];
+    const container = document.getElementById(`order-container-${questionIndex}`);
+    const items = [...container.querySelectorAll('.order-item-drag')].map(el => el.dataset.value);
+    answers[q.id] = items;
+}
+
+// Handle broken images gracefully
+function handleImageError(img, questionIndex) {
+    // Replace with a nice placeholder
+    const container = img.parentElement;
+    container.innerHTML = `
+        <div style="background: var(--bg-secondary);
+                    padding: 2rem; border-radius: 8px; text-align: center; color: var(--gray-500);">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 0.5rem;">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <p style="margin: 0; font-size: 0.875rem;">Image could not be loaded</p>
+        </div>`;
+}
+
+function selectImageOption(questionIndex, optionIndex) {
+    const q = questions[questionIndex];
+    // Remove selected from all option elements
+    const container = document.getElementById(`question-${questionIndex}`);
+    if (container) {
+        container.querySelectorAll('.image-option, .option, .option-item').forEach(el => el.classList.remove('selected'));
+        const selected = container.querySelector(`[data-value="${optionIndex}"]`);
+        if (selected) selected.classList.add('selected');
+    }
+    answers[q.id] = optionIndex;
+}
+
+function saveLabelAnswer(questionIndex) {
+    const q = questions[questionIndex];
+    const labelCount = q.content?.label_count || 3;
+    const labels = [];
+    for (let i = 0; i < labelCount; i++) {
+        const input = document.getElementById(`label-${questionIndex}-${i}`);
+        labels.push(input ? input.value : '');
+    }
+    answers[q.id] = labels;
+}
+
+function handleHotspotClick(event, questionIndex) {
+    const q = questions[questionIndex];
+    const container = event.currentTarget;
+    const rect = container.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width * 100).toFixed(1);
+    const y = ((event.clientY - rect.top) / rect.height * 100).toFixed(1);
+
+    const marker = document.getElementById(`hotspot-marker-${questionIndex}`);
+    marker.style.left = x + '%';
+    marker.style.top = y + '%';
+    marker.style.display = 'block';
+
+    answers[q.id] = { x: parseFloat(x), y: parseFloat(y) };
+}
+
+function checkStep(questionIndex, stepIndex) {
+    const q = questions[questionIndex];
+    const input = document.getElementById(`step-answer-${questionIndex}-${stepIndex}`);
+    const answer = input.value.trim();
+
+    if (!answers[q.id]) answers[q.id] = { steps: {}, currentStep: 0 };
+    answers[q.id].steps[stepIndex] = answer;
+
+    const expected = q.content.steps[stepIndex].expected;
+    const isCorrect = answer.toLowerCase() === expected.toLowerCase();
+    logEvent('step_completed', { step_index: stepIndex, correct: isCorrect });
+
+    if (isCorrect) {
+        answers[q.id].currentStep = stepIndex + 1;
+        renderQuestion(questionIndex);
+    } else {
+        input.style.borderColor = 'var(--danger)';
+        setTimeout(() => input.style.borderColor = '', 1000);
+    }
+}
+
+async function requestHint(questionId) {
+    // Log behavior event for hint request
+    logEvent('hint_requested', { question_id: questionId });
+
+    // Disable button while loading
+    const btn = document.getElementById(`hint-btn-${questionId}`);
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="hint-icon">⏳</span> <span>Loading...</span>';
+    }
+
+    try {
+        const response = await fetch('/api/quiz/hint', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify({
+                attempt_id: attemptId,
+                question_id: questionId
+            })
+        });
+
+        const data = await response.json();
+        if (data.success && data.hint) {
+            // Store the hint text (not the count - hidden from student)
+            hintsUsed[questionId] = { hint: data.hint };
+            renderQuestion(currentQuestion);
+        } else if (data.error) {
+            console.error('Hint error:', data.error);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<span class="hint-icon">💡</span> <span>Try Again</span>';
+            }
+        }
+    } catch (err) {
+        console.error('Failed to get hint:', err);
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<span class="hint-icon">💡</span> <span>Try Again</span>';
+        }
+    }
+}
+
+// Navigation
+document.getElementById('prev-btn').addEventListener('click', () => {
+    submitCurrentAnswer();
+    currentQuestion--;
+    renderQuestion(currentQuestion);
+});
+
+document.getElementById('next-btn').addEventListener('click', () => {
+    submitCurrentAnswer();
+    currentQuestion++;
+    renderQuestion(currentQuestion);
+});
+
+document.getElementById('submit-btn').addEventListener('click', () => {
+    submitCurrentAnswer();
+    submitQuiz(false);
+});
+
+async function submitCurrentAnswer() {
+    const q = questions[currentQuestion];
+    const timeSpent = (Date.now() - questionStartTime) / 1000;
+
+    if (timeSpent > 120) {
+        logEvent('pause_detected', { duration_seconds: timeSpent });
+    }
+
+    const answer = answers[q.id];
+    if (answer === undefined) return;
+
+    // Log question submission event
+    logEvent('question_submitted', {
+        question_id: q.id,
+        time_spent: timeSpent,
+        hints_used: hintsUsed[q.id] ? 1 : 0
+    });
+
+    await fetch('/api/quiz/submit-answer', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': csrfToken
+        },
+        body: JSON.stringify({
+            attempt_id: attemptId,
+            question_id: q.id,
+            answer: answer,
+            time_spent: timeSpent
+        })
+    });
+}
+
+async function submitQuiz(timedOut) {
+    try {
+        // Submit all answers
+        for (let i = 0; i < questions.length; i++) {
+            const q = questions[i];
+            if (answers[q.id] !== undefined) {
+                try {
+                    await fetch('/api/quiz/submit-answer', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': csrfToken
+                        },
+                        body: JSON.stringify({
+                            attempt_id: attemptId,
+                            question_id: q.id,
+                            answer: answers[q.id],
+                            time_spent: 0
+                        })
+                    });
+                } catch (e) {
+                    console.error('Error submitting answer:', e);
+                }
+            }
+        }
+
+        // Complete the quiz
+        const response = await fetch('/api/quiz/complete', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify({ attempt_id: attemptId })
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            if (timedOut) {
+                alert(`Time's up! Your score: ${data.score || 0}/${data.max_score || 0}`);
+            }
+        }
+
+        // Always redirect to results page
+        window.location.href = `/student/quiz/attempt/${attemptId}/result`;
+    } catch (error) {
+        console.error('Error submitting quiz:', error);
+        // Still try to go to results
+        window.location.href = `/student/quiz/attempt/${attemptId}/result`;
+    }
+}
+
+// Initialize
+renderQuestion(0);
+startTimer();
+</script>
+{% endblock %}

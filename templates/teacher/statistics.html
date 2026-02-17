@@ -1,0 +1,477 @@
+{% extends 'base.html' %}
+
+{% block title %}Learning Statistics{% endblock %}
+
+{% block content %}
+<style>
+    .concept-card {
+        border: 1px solid var(--gray-200);
+        border-radius: 8px;
+        margin-bottom: 0.75rem;
+        overflow: hidden;
+    }
+    .concept-header {
+        padding: 0.75rem 1rem;
+        cursor: pointer;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        transition: background 0.2s;
+    }
+    .concept-header:hover {
+        background: var(--gray-50);
+    }
+    .concept-header .arrow {
+        transition: transform 0.2s;
+    }
+    .concept-header.expanded .arrow {
+        transform: rotate(180deg);
+    }
+    .concept-details {
+        display: none;
+        border-top: 1px solid var(--gray-200);
+        background: var(--gray-50);
+    }
+    .concept-details.show {
+        display: block;
+    }
+    .student-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 1rem;
+        border-bottom: 1px solid var(--gray-200);
+    }
+    .student-row:last-child {
+        border-bottom: none;
+    }
+    .student-row:hover {
+        background: var(--bg-card);
+    }
+    .mini-progress {
+        width: 60px;
+        height: 6px;
+        background: var(--gray-200);
+        border-radius: 3px;
+        overflow: hidden;
+        display: inline-block;
+        vertical-align: middle;
+        margin-right: 0.5rem;
+    }
+    .mini-progress-fill {
+        height: 100%;
+        border-radius: 3px;
+    }
+</style>
+
+<div class="flex flex-between flex-center mb-3">
+    <div>
+        <h1>Learning Statistics</h1>
+        <p style="color: var(--gray-500);">Concept mastery and performance analysis across your classes</p>
+    </div>
+    <div style="display: flex; gap: 0.5rem;">
+        <form method="POST" action="{{ url_for('normalize_concepts') }}" style="display: inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-secondary" title="Merge concepts that differ only by case (e.g., 'Space' and 'space')">
+                Normalize Concepts
+            </button>
+        </form>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<!-- Overview Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ students|length }}</div>
+        <div class="stat-label">Total Students</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ strong_concepts|length + medium_concepts|length + weak_concepts|length }}</div>
+        <div class="stat-label">Concepts Tracked</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ behavior_stats.avg_time_per_question }}s</div>
+        <div class="stat-label">Avg Time/Question</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ behavior_stats.total_hints }}</div>
+        <div class="stat-label">Total Hints Used</div>
+    </div>
+</div>
+
+<!-- Concept Mastery Overview -->
+<div class="grid grid-3 mt-2">
+    <!-- Strong Concepts -->
+    <div class="card">
+        <div class="card-header" style="background: var(--success-bg);">
+            <h2 class="card-title" style="color: var(--secondary);">Strong Concepts (80%+)</h2>
+        </div>
+        <div style="padding: 0.5rem;">
+        {% if strong_concepts %}
+            {% for concept in strong_concepts %}
+            <div class="concept-card">
+                <div class="concept-header" onclick="toggleConcept(this)">
+                    <div>
+                        <strong>{{ concept.name }}</strong>
+                        <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.25rem;">
+                            {{ concept.student_count }} students
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <span class="badge badge-success">{{ concept.mastery }}%</span>
+                        <span class="arrow">▼</span>
+                    </div>
+                </div>
+                <div class="concept-details">
+                    <div style="padding: 0.5rem 1rem; font-weight: 600; font-size: 0.875rem; color: var(--gray-600);">
+                        Student Performance
+                    </div>
+                    {% for student in concept.students %}
+                    <div class="student-row">
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" style="color: inherit; text-decoration: none;">
+                            {{ student.name }}
+                        </a>
+                        <div>
+                            <span class="mini-progress">
+                                <span class="mini-progress-fill" style="width: {{ student.mastery }}%; background: {% if student.mastery >= 80 %}var(--secondary){% elif student.mastery >= 50 %}var(--warning){% else %}var(--danger){% endif %};"></span>
+                            </span>
+                            <span style="font-size: 0.875rem;">{{ student.mastery }}%</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>No concepts at 80%+ mastery yet.</p>
+            </div>
+        {% endif %}
+        </div>
+    </div>
+
+    <!-- Medium Concepts -->
+    <div class="card">
+        <div class="card-header" style="background: var(--warning-bg);">
+            <h2 class="card-title" style="color: var(--warning);">Developing Concepts (50-80%)</h2>
+        </div>
+        <div style="padding: 0.5rem;">
+        {% if medium_concepts %}
+            {% for concept in medium_concepts %}
+            <div class="concept-card">
+                <div class="concept-header" onclick="toggleConcept(this)">
+                    <div>
+                        <strong>{{ concept.name }}</strong>
+                        <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.25rem;">
+                            {{ concept.student_count }} students
+                            {% if concept.struggling_students %}
+                            | <span style="color: var(--danger);">{{ concept.struggling_students|length }} struggling</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <span class="badge badge-warning">{{ concept.mastery }}%</span>
+                        <span class="arrow">▼</span>
+                    </div>
+                </div>
+                <div class="concept-details">
+                    {% if concept.struggling_students %}
+                    <div style="padding: 0.5rem 1rem; font-weight: 600; font-size: 0.875rem; color: var(--danger); background: var(--danger-bg);">
+                        Struggling Students (Need Help)
+                    </div>
+                    {% for student in concept.struggling_students %}
+                    <div class="student-row" style="background: var(--danger-bg);">
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" style="color: inherit; text-decoration: none;">
+                            {{ student.name }}
+                        </a>
+                        <div>
+                            <span class="mini-progress">
+                                <span class="mini-progress-fill" style="width: {{ student.mastery }}%; background: var(--danger);"></span>
+                            </span>
+                            <span style="font-size: 0.875rem; color: var(--danger);">{{ student.mastery }}%</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% endif %}
+                    <div style="padding: 0.5rem 1rem; font-weight: 600; font-size: 0.875rem; color: var(--gray-600);">
+                        All Students
+                    </div>
+                    {% for student in concept.students %}
+                    <div class="student-row">
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" style="color: inherit; text-decoration: none;">
+                            {{ student.name }}
+                        </a>
+                        <div>
+                            <span class="mini-progress">
+                                <span class="mini-progress-fill" style="width: {{ student.mastery }}%; background: {% if student.mastery >= 80 %}var(--secondary){% elif student.mastery >= 50 %}var(--warning){% else %}var(--danger){% endif %};"></span>
+                            </span>
+                            <span style="font-size: 0.875rem;">{{ student.mastery }}%</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>No concepts in this range.</p>
+            </div>
+        {% endif %}
+        </div>
+    </div>
+
+    <!-- Weak Concepts -->
+    <div class="card">
+        <div class="card-header" style="background: var(--danger-bg);">
+            <h2 class="card-title" style="color: var(--danger);">Needs Attention (&lt;50%)</h2>
+        </div>
+        <div style="padding: 0.5rem;">
+        {% if weak_concepts %}
+            {% for concept in weak_concepts %}
+            <div class="concept-card" style="border-color: var(--danger);">
+                <div class="concept-header" onclick="toggleConcept(this)" style="background: var(--danger-bg);">
+                    <div>
+                        <strong>{{ concept.name }}</strong>
+                        <div style="font-size: 0.75rem; color: var(--gray-500); margin-top: 0.25rem;">
+                            {{ concept.struggling_students|length }}/{{ concept.student_count }} students struggling
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <span class="badge badge-danger">{{ concept.mastery }}%</span>
+                        <span class="arrow">▼</span>
+                    </div>
+                </div>
+                <div class="concept-details">
+                    <div style="padding: 0.5rem 1rem; font-weight: 600; font-size: 0.875rem; color: var(--danger); background: var(--danger-bg);">
+                        Students Needing Help
+                    </div>
+                    {% for student in concept.struggling_students %}
+                    <div class="student-row" style="background: var(--danger-bg);">
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" style="color: inherit; text-decoration: none;">
+                            {{ student.name }}
+                        </a>
+                        <div>
+                            <span class="mini-progress">
+                                <span class="mini-progress-fill" style="width: {{ student.mastery }}%; background: var(--danger);"></span>
+                            </span>
+                            <span style="font-size: 0.875rem; color: var(--danger);">{{ student.mastery }}%</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% if concept.excelling_students %}
+                    <div style="padding: 0.5rem 1rem; font-weight: 600; font-size: 0.875rem; color: var(--secondary); background: var(--success-bg);">
+                        Excelling (Can Help Others)
+                    </div>
+                    {% for student in concept.excelling_students %}
+                    <div class="student-row">
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" style="color: inherit; text-decoration: none;">
+                            {{ student.name }}
+                        </a>
+                        <div>
+                            <span class="mini-progress">
+                                <span class="mini-progress-fill" style="width: {{ student.mastery }}%; background: var(--secondary);"></span>
+                            </span>
+                            <span style="font-size: 0.875rem; color: var(--secondary);">{{ student.mastery }}%</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>Great! No struggling concepts.</p>
+            </div>
+        {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Question Performance -->
+<div class="grid grid-2 mt-2">
+    <!-- Hardest Questions -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Hardest Questions (Lowest Success Rate)</h2>
+        </div>
+        {% if hardest_questions %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Question</th>
+                        <th>Type</th>
+                        <th>Success</th>
+                        <th>Concepts</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in hardest_questions %}
+                    <tr>
+                        <td>
+                            <div>{{ q.question }}...</div>
+                            <small style="color: var(--gray-500);">{{ q.quiz }}</small>
+                        </td>
+                        <td><span class="badge badge-primary">{{ q.type }}</span></td>
+                        <td>
+                            <span class="badge badge-{% if q.correct_rate < 50 %}danger{% elif q.correct_rate < 80 %}warning{% else %}success{% endif %}">
+                                {{ q.correct_rate }}%
+                            </span>
+                        </td>
+                        <td>
+                            {% for c in q.concepts[:2] %}
+                            <span class="badge badge-secondary" style="font-size: 0.7rem;">{{ c }}</span>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No question data yet.</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Easiest Questions -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Easiest Questions (Highest Success Rate)</h2>
+        </div>
+        {% if easiest_questions %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Question</th>
+                        <th>Type</th>
+                        <th>Success</th>
+                        <th>Concepts</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in easiest_questions %}
+                    <tr>
+                        <td>
+                            <div>{{ q.question }}...</div>
+                            <small style="color: var(--gray-500);">{{ q.quiz }}</small>
+                        </td>
+                        <td><span class="badge badge-primary">{{ q.type }}</span></td>
+                        <td>
+                            <span class="badge badge-{% if q.correct_rate < 50 %}danger{% elif q.correct_rate < 80 %}warning{% else %}success{% endif %}">
+                                {{ q.correct_rate }}%
+                            </span>
+                        </td>
+                        <td>
+                            {% for c in q.concepts[:2] %}
+                            <span class="badge badge-secondary" style="font-size: 0.7rem;">{{ c }}</span>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% else %}
+            <div class="empty-state">
+                <p>No question data yet.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Student Performance -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Student Performance Summary</h2>
+    </div>
+    {% if student_performance %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Student</th>
+                    <th>Attempts</th>
+                    <th>Avg Score</th>
+                    <th>Strong Concepts</th>
+                    <th>Needs Work</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for student in student_performance %}
+                <tr>
+                    <td>
+                        <strong>{{ student.name }}</strong>
+                        <div style="font-size: 0.75rem; color: var(--gray-500);">{{ student.email }}</div>
+                    </td>
+                    <td>{{ student.attempts }}</td>
+                    <td>
+                        <span class="badge badge-{% if student.avg_score < 50 %}danger{% elif student.avg_score < 80 %}warning{% else %}success{% endif %}">
+                            {{ student.avg_score }}%
+                        </span>
+                    </td>
+                    <td>
+                        {% if student.strong_concepts %}
+                            {% for concept in student.strong_concepts %}
+                                <span class="badge badge-success" style="margin: 2px;">{{ concept }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span style="color: var(--gray-400);">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if student.weak_concepts %}
+                            {% for concept in student.weak_concepts %}
+                                <span class="badge badge-danger" style="margin: 2px;">{{ concept }}</span>
+                            {% endfor %}
+                        {% else %}
+                            <span style="color: var(--gray-400);">-</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('student_profile', student_id=student.id) }}" class="btn btn-sm btn-secondary">View Profile</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="empty-state">
+            <p>No student performance data yet. Students need to complete quizzes first.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Behavior Insights -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Behavior Insights</h2>
+    </div>
+    <div class="stats-grid" style="padding: 1rem;">
+        <div class="stat-card">
+            <div class="stat-value">{{ behavior_stats.total_hints }}</div>
+            <div class="stat-label">Total Hints Requested</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ behavior_stats.total_retries }}</div>
+            <div class="stat-label">Total Retries</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ behavior_stats.avg_time_per_question }}s</div>
+            <div class="stat-label">Avg Time per Question</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value">{{ behavior_stats.focus_lost_events }}</div>
+            <div class="stat-label">Focus Lost Events</div>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleConcept(header) {
+    header.classList.toggle('expanded');
+    const details = header.nextElementSibling;
+    details.classList.toggle('show');
+}
+</script>
+{% endblock %}

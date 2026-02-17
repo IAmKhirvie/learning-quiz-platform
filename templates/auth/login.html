@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+
+{% block title %}Login - Learning Quiz Platform{% endblock %}
+
+{% block content %}
+<div class="auth-container" style="max-width: 450px; margin: 2rem auto;">
+    <div class="auth-card" style="background: var(--bg-card); padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px var(--shadow-color, rgba(0,0,0,0.1));">
+        <h2 class="auth-title" style="text-align: center; margin-bottom: 1.5rem; color: var(--gray-800);">Welcome Back</h2>
+
+        <!-- Tab Navigation -->
+        <div class="login-tabs" style="display: flex; margin-bottom: 1.5rem; border-bottom: 2px solid var(--gray-200);">
+            <button type="button" class="login-tab active" data-tab="student"
+                    style="flex: 1; padding: 0.75rem; border: none; background: none; cursor: pointer; font-weight: 600; font-size: 1rem; color: var(--primary); border-bottom: 3px solid var(--primary); margin-bottom: -2px; transition: all 0.2s;">
+                I'm a Student
+            </button>
+            <button type="button" class="login-tab" data-tab="teacher"
+                    style="flex: 1; padding: 0.75rem; border: none; background: none; cursor: pointer; font-weight: 600; font-size: 1rem; color: var(--gray-400); border-bottom: 3px solid transparent; margin-bottom: -2px; transition: all 0.2s;">
+                I'm a Teacher
+            </button>
+        </div>
+
+        <!-- Student Login Form -->
+        <div id="student-login" class="login-panel">
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="login_type" value="student">
+
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label class="form-label" for="student_notion_id" style="display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--gray-700);">Find Your Name</label>
+                    <select id="student_notion_id" name="notion_id" class="form-select" required
+                            style="width: 100%; padding: 0.875rem; font-size: 1.1rem; border: 2px solid var(--gray-300); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); cursor: pointer;">
+                        <option value="">-- Choose your name --</option>
+                        {% for student in students %}
+                        <option value="{{ student.notion_id }}">{{ student.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; padding: 1rem; font-size: 1.1rem; font-weight: 600; border-radius: 8px; background: var(--primary); color: white; border: none; cursor: pointer;">
+                    Start Learning
+                </button>
+            </form>
+
+            {% if not students %}
+            <p style="text-align: center; margin-top: 1.5rem; color: var(--gray-500); font-size: 0.9rem;">
+                No students found. Please check the Notion database connection.
+            </p>
+            {% endif %}
+        </div>
+
+        <!-- Teacher Login Form -->
+        <div id="teacher-login" class="login-panel" style="display: none;">
+            <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="login_type" value="teacher">
+
+                <div class="form-group" style="margin-bottom: 1.5rem;">
+                    <label class="form-label" for="teacher_notion_id" style="display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--gray-700);">Find Your Name</label>
+                    <select id="teacher_notion_id" name="notion_id" class="form-select" required
+                            style="width: 100%; padding: 0.875rem; font-size: 1.1rem; border: 2px solid var(--gray-300); border-radius: 8px; background: var(--bg-card); color: var(--text-primary); cursor: pointer;">
+                        <option value="">-- Choose your name --</option>
+                        {% for teacher in teachers %}
+                        <option value="{{ teacher.notion_id }}">{{ teacher.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.875rem; font-size: 1rem; font-weight: 600; border-radius: 8px; background: var(--primary); color: white; border: none; cursor: pointer;">
+                    Sign In
+                </button>
+            </form>
+
+            {% if not teachers %}
+            <p style="text-align: center; margin-top: 1.5rem; color: var(--gray-500); font-size: 0.9rem;">
+                No teachers found. Please check the Notion database connection.
+            </p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+document.querySelectorAll('.login-tab').forEach(tab => {
+    tab.addEventListener('click', function() {
+        // Update tab styles
+        document.querySelectorAll('.login-tab').forEach(t => {
+            t.style.color = 'var(--gray-400)';
+            t.style.borderBottomColor = 'transparent';
+            t.classList.remove('active');
+        });
+        this.style.color = 'var(--primary)';
+        this.style.borderBottomColor = 'var(--primary)';
+        this.classList.add('active');
+
+        // Show/hide panels
+        const tabName = this.dataset.tab;
+        document.getElementById('student-login').style.display = tabName === 'student' ? 'block' : 'none';
+        document.getElementById('teacher-login').style.display = tabName === 'teacher' ? 'block' : 'none';
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,7 @@
+tunnels:
+  web:
+    proto: http
+    addr: 5000
+    bind_tls: true
+    hostname: icann-lpq-ngrok-free
+    inspect: false

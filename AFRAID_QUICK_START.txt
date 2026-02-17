@@ -1,0 +1,69 @@
+╔══════════════════════════════════════════════════════════╗
+║  🎯 QUICK SETUP: afraid.org Free Subdomain             ║
+╚══════════════════════════════════════════════════════════╝
+
+STEP 1: Register (2 min)
+→ Go to: https://freedns.afraid.org/signup/
+→ Fill form with email + password (no social login!)
+→ Check email and click activation link
+→ Login at: https://freedns.afraid.org
+
+STEP 2: Get Subdomain (3 min)
+→ Click "Subdomains" → "Add"
+→ Subdomain: ican-lqp
+→ Domain: mooo.com (RECOMMENDED)
+→ Destination: 1.1.1.1 (we'll change this)
+→ Click "Save!"
+→ You now have: ican-lqp.mooo.com ✅
+
+STEP 3: Add to Cloudflare (5 min)
+→ Go to: https://dash.cloudflare.com
+→ "Add a Site" → Enter: ican-lqp.mooo.com
+→ Choose: FREE plan
+→ Continue through setup
+
+STEP 4: Run Setup Script (2 min)
+→ Command: ./setup_free_tunnel.sh
+→ Choose: 2 (Named Tunnel)
+→ Authenticate with Cloudflare (browser opens)
+→ Tunnel name: ican-lqp (or press Enter)
+→ Domain: ican-lqp.mooo.com
+→ COPY THE TUNNEL ID! (abc123.cfargotunnel.com)
+
+STEP 5: Update DNS (2 min)
+→ Go back to: https://freedns.afraid.org
+→ Click "Subdomains"
+→ Edit your subdomain
+→ Change Type to: CNAME
+→ Destination: <your-tunnel-id>.cfargotunnel.com
+→ Save!
+→ Wait 5 minutes
+
+STEP 6: Launch! (30 sec)
+→ Command: ./start_named_tunnel.sh
+→ Visit: https://ican-lqp.mooo.com
+→ 🎉 YOU'RE LIVE!
+
+═══════════════════════════════════════════════════════════
+
+Total Time: ~15 minutes
+Total Cost: $0.00 (100% FREE!)
+
+Your URL: https://ican-lqp.mooo.com
+
+═══════════════════════════════════════════════════════════
+
+RECOMMENDED SUBDOMAIN OPTIONS:
+✅ ican-lqp.mooo.com     (BEST - most popular)
+✅ ican-lqp.zapto.org    (GOOD)
+✅ ican-lqp.hopto.org    (GOOD)
+✅ ican-lqp.linkpc.net   (GOOD)
+
+Pick whichever is available!
+
+═══════════════════════════════════════════════════════════
+
+Full Guide: SETUP_AFRAID_ORG.md
+Help: Read the guide if you get stuck!
+
+START NOW → https://freedns.afraid.org/signup/

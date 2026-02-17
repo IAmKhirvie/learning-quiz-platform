@@ -1,0 +1,1795 @@
+{% extends 'base.html' %}
+
+{% block title %}Quiz Builder - {{ quiz.title }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-2">
+    <div>
+        <h1>{{ quiz.title }}</h1>
+        <span class="badge badge-primary">{{ quiz.quiz_type }}</span>
+        {% if quiz.is_published %}
+            <span class="badge badge-success">Published</span>
+        {% else %}
+            <span class="badge badge-warning">Draft</span>
+        {% endif %}
+    </div>
+    <div class="flex gap-1">
+        <button id="publish-btn" class="btn {% if quiz.is_published %}btn-warning{% else %}btn-success{% endif %}">
+            {% if quiz.is_published %}Unpublish{% else %}Publish{% endif %}
+        </button>
+        <a href="{{ url_for('teacher_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+    </div>
+</div>
+
+<div class="quiz-builder">
+    <!-- Question Palette -->
+    <div class="question-palette">
+        <!-- AI Generator Section -->
+        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem;">
+            <h3 style="margin: 0 0 0.5rem 0; display: flex; align-items: center; gap: 0.5rem;">
+                <span style="font-size: 1.25rem;">&#129302;</span> AI Quiz Generator
+            </h3>
+            <p style="font-size: 0.75rem; opacity: 0.9; margin-bottom: 1rem;">
+                Describe your topic and let AI create questions
+            </p>
+            <button id="open-ai-modal" class="btn" style="background: var(--bg-card); color: var(--primary); width: 100%;">
+                Generate with AI
+            </button>
+        </div>
+
+        <h3 class="mb-2">Question Types</h3>
+        <p style="font-size: 0.75rem; color: var(--gray-500); margin-bottom: 1rem;">
+            Click to add questions
+        </p>
+
+        <h4 style="font-size: 0.75rem; color: var(--gray-500); margin: 0.5rem 0;">Basic</h4>
+
+        <div class="question-type" data-type="multiple_choice">
+            <strong>Multiple Choice</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Single correct answer</p>
+        </div>
+
+        <div class="question-type" data-type="true_false">
+            <strong>True / False</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Binary choice</p>
+        </div>
+
+        <div class="question-type" data-type="fill_blank">
+            <strong>Fill in the Blank</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Text input answer</p>
+        </div>
+
+        <div class="question-type" data-type="short_answer">
+            <strong>Short Answer</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Open text response</p>
+        </div>
+
+        <h4 style="font-size: 0.75rem; color: var(--gray-500); margin: 0.5rem 0;">Interactive</h4>
+
+        <div class="question-type" data-type="matching">
+            <strong>Matching</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Match pairs</p>
+        </div>
+
+        <div class="question-type" data-type="ordering">
+            <strong>Ordering</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Arrange in sequence</p>
+        </div>
+
+        <h4 style="font-size: 0.75rem; color: var(--gray-500); margin: 0.5rem 0;">Image-Based</h4>
+
+        <div class="question-type" data-type="image_choice">
+            <strong>Image Choice</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Select from images</p>
+        </div>
+
+        <div class="question-type" data-type="image_label">
+            <strong>Image Labeling</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Label parts of image</p>
+        </div>
+
+        <div class="question-type" data-type="image_hotspot">
+            <strong>Image Hotspot</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Click on image area</p>
+        </div>
+
+        {% if quiz.quiz_type == 'step_by_step' %}
+        <h4 style="font-size: 0.75rem; color: var(--gray-500); margin: 0.5rem 0;">Advanced</h4>
+        <div class="question-type" data-type="step_problem">
+            <strong>Step-by-Step</strong>
+            <p style="font-size: 0.75rem; color: var(--gray-500);">Multi-step problem</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Quiz Canvas -->
+    <div class="quiz-canvas" id="quiz-canvas">
+        <div id="questions-list">
+            {% for question in questions %}
+            <div class="question-item" data-id="{{ question.id }}">
+                <div class="question-item-header">
+                    <span class="question-number">Q{{ loop.index }}</span>
+                    <span class="badge badge-primary">{{ question.question_type }}</span>
+                    <div class="question-actions">
+                        <button class="btn btn-sm btn-secondary edit-question">Edit</button>
+                        <button class="btn btn-sm btn-danger delete-question">Delete</button>
+                    </div>
+                </div>
+                <p>{{ question.get_content().get('question', question.get_content().get('title', 'Question'))[:100] }}</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if not questions %}
+        <div class="empty-state" id="empty-state">
+            <p>Click on question types to add them</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Question Editor Modal -->
+<div class="modal-overlay" id="question-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title" id="modal-title">Add Question</h3>
+            <button class="modal-close" onclick="closeModal()">&times;</button>
+        </div>
+
+        <form id="question-form">
+            <input type="hidden" id="question-id" name="question_id">
+            <input type="hidden" id="question-type" name="question_type">
+
+            <!-- Multiple Choice Fields -->
+            <div id="mc-fields" class="question-fields">
+                <div class="form-group">
+                    <label class="form-label">Question Text</label>
+                    <textarea id="mc-question" class="form-input" rows="2" placeholder="Enter your question"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Options (select the correct one)</label>
+                    <div id="mc-options">
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <input type="radio" name="mc-correct" value="0" checked>
+                            <input type="text" class="form-input mc-option" placeholder="Option A">
+                        </div>
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <input type="radio" name="mc-correct" value="1">
+                            <input type="text" class="form-input mc-option" placeholder="Option B">
+                        </div>
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <input type="radio" name="mc-correct" value="2">
+                            <input type="text" class="form-input mc-option" placeholder="Option C">
+                        </div>
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <input type="radio" name="mc-correct" value="3">
+                            <input type="text" class="form-input mc-option" placeholder="Option D">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- True/False Fields -->
+            <div id="tf-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Statement</label>
+                    <textarea id="tf-question" class="form-input" rows="2" placeholder="Enter a true or false statement"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Correct Answer</label>
+                    <div class="flex gap-2">
+                        <label class="form-checkbox">
+                            <input type="radio" name="tf-correct" value="true" checked> True
+                        </label>
+                        <label class="form-checkbox">
+                            <input type="radio" name="tf-correct" value="false"> False
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Fill in the Blank Fields -->
+            <div id="fill-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Question Text (use ___ for blank)</label>
+                    <textarea id="fill-question" class="form-input" rows="2" placeholder="The capital of France is ___."></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Correct Answer(s)</label>
+                    <input type="text" id="fill-answer" class="form-input" placeholder="Paris, paris (comma-separate alternatives)">
+                    <small style="color: var(--gray-500);">Separate multiple acceptable answers with commas</small>
+                </div>
+            </div>
+
+            <!-- Short Answer Fields -->
+            <div id="short-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Question</label>
+                    <textarea id="short-question" class="form-input" rows="2" placeholder="Enter your open-ended question"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Keywords (for auto-grading)</label>
+                    <input type="text" id="short-keywords" class="form-input" placeholder="keyword1, keyword2, keyword3">
+                    <small style="color: var(--gray-500);">Response must contain these keywords to be marked correct</small>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Model Answer (for reference)</label>
+                    <textarea id="short-model" class="form-input" rows="2" placeholder="Expected answer for grading"></textarea>
+                </div>
+            </div>
+
+            <!-- Matching Fields -->
+            <div id="match-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Instructions</label>
+                    <input type="text" id="match-instructions" class="form-input" value="Match the items on the left with the items on the right">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Pairs</label>
+                    <div id="match-pairs">
+                        <div class="match-pair-row flex gap-1 mb-1 flex-center">
+                            <input type="text" class="form-input match-left" placeholder="Term">
+                            <span style="font-size: 1.5rem;">=</span>
+                            <input type="text" class="form-input match-right" placeholder="Definition">
+                            <button type="button" class="btn btn-sm btn-danger" onclick="removeMatchPair(this)">X</button>
+                        </div>
+                        <div class="match-pair-row flex gap-1 mb-1 flex-center">
+                            <input type="text" class="form-input match-left" placeholder="Term">
+                            <span style="font-size: 1.5rem;">=</span>
+                            <input type="text" class="form-input match-right" placeholder="Definition">
+                            <button type="button" class="btn btn-sm btn-danger" onclick="removeMatchPair(this)">X</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary mt-1" onclick="addMatchPair()">+ Add Pair</button>
+                </div>
+            </div>
+
+            <!-- Ordering Fields -->
+            <div id="order-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Instructions</label>
+                    <input type="text" id="order-instructions" class="form-input" value="Arrange these items in the correct order">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Items (in correct order, top to bottom)</label>
+                    <div id="order-items">
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <span class="order-num" style="font-weight: bold; width: 24px;">1.</span>
+                            <input type="text" class="form-input order-item" placeholder="First item">
+                            <button type="button" class="btn btn-sm btn-danger" onclick="removeOrderItem(this)">X</button>
+                        </div>
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <span class="order-num" style="font-weight: bold; width: 24px;">2.</span>
+                            <input type="text" class="form-input order-item" placeholder="Second item">
+                            <button type="button" class="btn btn-sm btn-danger" onclick="removeOrderItem(this)">X</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary mt-1" onclick="addOrderItem()">+ Add Item</button>
+                </div>
+            </div>
+
+            <!-- Image Choice Fields -->
+            <div id="imgchoice-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Question</label>
+                    <textarea id="imgchoice-question" class="form-input" rows="2" placeholder="Which image shows...?"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Main Question Image (optional - shows above options)</label>
+                    <div class="image-input-group">
+                        <input type="text" id="imgchoice-main-url" class="form-input" placeholder="Paste image URL or upload file" oninput="previewImage(this, 'imgchoice-main-preview')">
+                        <label class="btn btn-secondary btn-upload">
+                            Upload
+                            <input type="file" accept="image/*" onchange="uploadImage(this, 'imgchoice-main-url', 'imgchoice-main-preview')" style="display: none;">
+                        </label>
+                    </div>
+                    <div id="imgchoice-main-preview" class="image-preview"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Answer Options (select the correct one)</label>
+                    <div id="imgchoice-options">
+                        <div class="imgchoice-option-row mb-1" style="padding: 0.75rem; background: var(--gray-50); border-radius: 8px;">
+                            <div class="flex gap-1 mb-1 flex-center">
+                                <input type="radio" name="imgchoice-correct" value="0" checked>
+                                <span style="font-weight: 600; color: var(--gray-600);">Option A</span>
+                                <button type="button" class="btn btn-sm btn-danger" onclick="removeImageOption(this)" style="margin-left: auto;">X</button>
+                            </div>
+                            <div class="image-input-group mb-1">
+                                <input type="text" class="form-input imgchoice-url" placeholder="Image URL (optional)" oninput="previewImageOption(this)">
+                                <label class="btn btn-secondary btn-upload">
+                                    Upload
+                                    <input type="file" accept="image/*" onchange="uploadImageOption(this)" style="display: none;">
+                                </label>
+                            </div>
+                            <input type="text" class="form-input imgchoice-label" placeholder="Text label (e.g., 'Paris', 'Option A')">
+                            <div class="imgchoice-preview image-preview mt-1"></div>
+                        </div>
+                        <div class="imgchoice-option-row mb-1" style="padding: 0.75rem; background: var(--gray-50); border-radius: 8px;">
+                            <div class="flex gap-1 mb-1 flex-center">
+                                <input type="radio" name="imgchoice-correct" value="1">
+                                <span style="font-weight: 600; color: var(--gray-600);">Option B</span>
+                                <button type="button" class="btn btn-sm btn-danger" onclick="removeImageOption(this)" style="margin-left: auto;">X</button>
+                            </div>
+                            <div class="image-input-group mb-1">
+                                <input type="text" class="form-input imgchoice-url" placeholder="Image URL (optional)" oninput="previewImageOption(this)">
+                                <label class="btn btn-secondary btn-upload">
+                                    Upload
+                                    <input type="file" accept="image/*" onchange="uploadImageOption(this)" style="display: none;">
+                                </label>
+                            </div>
+                            <input type="text" class="form-input imgchoice-label" placeholder="Text label (e.g., 'London', 'Option B')">
+                            <div class="imgchoice-preview image-preview mt-1"></div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary mt-1" onclick="addImageOption()">+ Add Option</button>
+                    <small style="color: var(--gray-500); display: block; margin-top: 0.5rem;">Each option can have an image, text label, or both</small>
+                </div>
+            </div>
+
+            <!-- Image Labeling Fields -->
+            <div id="imglabel-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Instructions</label>
+                    <input type="text" id="imglabel-instructions" class="form-input" value="Label the parts of this image">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Image</label>
+                    <div class="image-input-group">
+                        <input type="text" id="imglabel-image" class="form-input" placeholder="Paste image URL or upload file" oninput="previewImage(this, 'imglabel-preview')">
+                        <label class="btn btn-secondary btn-upload">
+                            Upload
+                            <input type="file" accept="image/*" onchange="uploadImage(this, 'imglabel-image', 'imglabel-preview')" style="display: none;">
+                        </label>
+                    </div>
+                    <div id="imglabel-preview" class="image-preview"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Labels (correct answers for each part)</label>
+                    <div id="imglabel-labels">
+                        <div class="flex gap-1 mb-1 flex-center">
+                            <span style="width: 60px;">Part 1:</span>
+                            <input type="text" class="form-input imglabel-item" placeholder="Label for part 1">
+                            <button type="button" class="btn btn-sm btn-danger" onclick="removeLabelItem(this)">X</button>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary mt-1" onclick="addLabelItem()">+ Add Label</button>
+                </div>
+            </div>
+
+            <!-- Image Hotspot Fields -->
+            <div id="hotspot-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Question</label>
+                    <textarea id="hotspot-question" class="form-input" rows="2" placeholder="Click on the... in the image"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Image</label>
+                    <div class="image-input-group">
+                        <input type="text" id="hotspot-image" class="form-input" placeholder="Paste image URL or upload file" oninput="loadHotspotImage()">
+                        <label class="btn btn-secondary btn-upload">
+                            Upload
+                            <input type="file" accept="image/*" onchange="uploadHotspotImage(this)" style="display: none;">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Interactive Hotspot Canvas -->
+                <div class="form-group">
+                    <label class="form-label">Click on the image to set the correct answer location</label>
+                    <div id="hotspot-canvas-container" style="position: relative; display: inline-block; max-width: 100%; border: 2px dashed var(--gray-300); border-radius: 8px; min-height: 200px; background: var(--gray-50);">
+                        <div id="hotspot-placeholder" style="display: flex; align-items: center; justify-content: center; height: 200px; color: var(--gray-400);">
+                            <span>Upload or paste an image URL to start</span>
+                        </div>
+                        <img id="hotspot-preview-img" style="display: none; max-width: 100%; max-height: 400px; cursor: crosshair; border-radius: 6px;" onclick="setHotspotPosition(event)">
+                        <div id="hotspot-marker" style="display: none; position: absolute; border: 3px solid var(--danger); border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); box-shadow: 0 0 0 3px var(--danger-bg);"></div>
+                    </div>
+                </div>
+
+                <!-- Radius Control -->
+                <div class="form-group">
+                    <label class="form-label">
+                        Click Area Radius: <span id="radius-display">15</span>%
+                    </label>
+                    <input type="range" id="hotspot-radius" min="5" max="40" value="15" class="form-range" oninput="updateHotspotRadius(this.value)" style="width: 100%;">
+                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--gray-500);">
+                        <span>Small (precise)</span>
+                        <span>Large (forgiving)</span>
+                    </div>
+                    <small style="color: var(--gray-500); margin-top: 0.5rem; display: block;">
+                        Students clicking anywhere inside the circle will be marked correct
+                    </small>
+                </div>
+
+                <!-- Position Display (hidden inputs for form submission) -->
+                <input type="hidden" id="hotspot-x" value="50">
+                <input type="hidden" id="hotspot-y" value="50">
+                <input type="hidden" id="hotspot-tolerance" value="15">
+
+                <!-- Manual position entry (collapsible) -->
+                <details style="margin-top: 0.5rem;">
+                    <summary style="cursor: pointer; font-size: 0.875rem; color: var(--gray-500);">Manual position entry</summary>
+                    <div class="grid grid-3 gap-1 mt-1">
+                        <div>
+                            <label style="font-size: 0.75rem;">X (%)</label>
+                            <input type="number" id="hotspot-x-manual" class="form-input" value="50" min="0" max="100" oninput="updateHotspotFromManual()">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.75rem;">Y (%)</label>
+                            <input type="number" id="hotspot-y-manual" class="form-input" value="50" min="0" max="100" oninput="updateHotspotFromManual()">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.75rem;">Radius (%)</label>
+                            <input type="number" id="hotspot-radius-manual" class="form-input" value="15" min="5" max="40" oninput="updateHotspotFromManual()">
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <!-- Step Problem Fields -->
+            <div id="step-fields" class="question-fields" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label">Problem Title</label>
+                    <input type="text" id="step-title" class="form-input" placeholder="e.g., Solve the equation">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Initial Problem</label>
+                    <textarea id="step-problem" class="form-input" rows="2" placeholder="The problem statement"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Steps</label>
+                    <div id="step-list">
+                        <div class="step-editor mb-1" style="padding: 0.5rem; background: var(--gray-50); border-radius: 4px;">
+                            <input type="text" class="form-input step-instruction mb-1" placeholder="Step instruction">
+                            <input type="text" class="form-input step-expected mb-1" placeholder="Expected answer">
+                            <input type="text" class="form-input step-hint" placeholder="Hint (optional)">
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-secondary mt-1" onclick="addStep()">+ Add Step</button>
+                </div>
+            </div>
+
+            <!-- Common Fields -->
+            <hr style="margin: 1rem 0; border: none; border-top: 1px solid var(--gray-200);">
+
+            <div class="grid grid-2">
+                <div class="form-group">
+                    <label class="form-label">Points</label>
+                    <input type="number" id="points" class="form-input" value="1" min="0.5" step="0.5">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Difficulty (1-5)</label>
+                    <select id="difficulty" class="form-select">
+                        <option value="1">1 - Very Easy</option>
+                        <option value="2">2 - Easy</option>
+                        <option value="3" selected>3 - Medium</option>
+                        <option value="4">4 - Hard</option>
+                        <option value="5">5 - Very Hard</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Concept Tags (comma separated)</label>
+                <input type="text" id="concept-tags" class="form-input" placeholder="algebra, equations, linear">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Hints (one per line)</label>
+                <textarea id="hints" class="form-input" rows="2" placeholder="Enter hints, one per line"></textarea>
+            </div>
+
+            <!-- Learning Resource -->
+            <div class="form-group" style="padding: 1rem; background: var(--primary-bg); border-radius: 8px; margin-top: 1rem;">
+                <label class="form-label" style="color: var(--primary);">Learning Resource (shown when answer is wrong)</label>
+                <input type="text" id="resource-title" class="form-input" placeholder="Resource title (e.g., 'Khan Academy - Fractions')" style="margin-bottom: 0.5rem;">
+                <input type="url" id="resource-url" class="form-input" placeholder="https://example.com/learning-resource">
+            </div>
+
+            <!-- Misconceptions -->
+            <div class="form-group" style="padding: 1rem; background: var(--warning-bg); border-radius: 8px; margin-top: 1rem;">
+                <label class="form-label" style="color: var(--warning);">Common Misconceptions (helps explain why wrong answers are wrong)</label>
+                <div id="misconceptions-list">
+                    <div class="misconception-item" style="margin-bottom: 0.5rem; padding: 0.5rem; background: var(--bg-card); border-radius: 4px;">
+                        <input type="text" class="form-input misconception-answer" placeholder="Wrong answer (e.g., '3' or 'option text')" style="margin-bottom: 0.25rem;">
+                        <input type="text" class="form-input misconception-explanation" placeholder="Why it's wrong (e.g., 'Forgot to carry the 1')">
+                    </div>
+                </div>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="addMisconception()">+ Add Misconception</button>
+            </div>
+
+            <div class="flex gap-1" style="margin-top: 1rem;">
+                <button type="submit" class="btn btn-primary">Save Question</button>
+                <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- AI Generator Modal -->
+<div id="ai-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: var(--bg-card); border-radius: 12px; width: 90%; max-width: 700px; max-height: 90vh; overflow-y: auto;">
+        <div style="padding: 1.5rem; border-bottom: 1px solid var(--gray-200); display: flex; justify-content: space-between; align-items: center;">
+            <h2 style="margin: 0; display: flex; align-items: center; gap: 0.5rem;">
+                <span>&#129302;</span> AI Quiz Generator
+            </h2>
+            <button id="close-ai-modal" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+
+        <div style="padding: 1.5rem;">
+            <!-- PDF Upload Section -->
+            <div class="form-group" style="margin-bottom: 1.5rem; padding: 1rem; background: var(--primary-bg); border-radius: 8px; border: 2px dashed var(--primary);">
+                <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span style="font-size: 1.25rem;">&#128196;</span>
+                    Upload PDF to Generate Quiz (Optional)
+                </label>
+                <input type="file" id="pdf-file" accept=".pdf" class="form-input" style="margin-bottom: 0.5rem;">
+                <div id="pdf-status" style="font-size: 0.875rem; color: var(--gray-500);"></div>
+                <small style="color: var(--gray-600); display: block; margin-top: 0.5rem;">
+                    Upload a PDF file (textbook, chapter, notes) and AI will create questions based ONLY on its content.
+                </small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Instructions for AI (Topic or specific instructions)</label>
+                <textarea id="ai-topic" class="form-input" rows="3" placeholder="If uploading PDF: e.g., 'Only Chapter 1', 'Focus on vocabulary', 'Create questions about the main characters'&#10;&#10;Otherwise: e.g., World War II causes and effects, Photosynthesis process..."></textarea>
+            </div>
+
+            <div class="grid grid-2" style="gap: 1rem;">
+                <div class="form-group">
+                    <label class="form-label">Number of Questions</label>
+                    <select id="ai-num-questions" class="form-input">
+                        <option value="3">3 questions</option>
+                        <option value="5" selected>5 questions</option>
+                        <option value="7">7 questions</option>
+                        <option value="10">10 questions</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Difficulty Level</label>
+                    <select id="ai-difficulty" class="form-input">
+                        <option value="1">1 - Very Easy</option>
+                        <option value="2">2 - Easy</option>
+                        <option value="3" selected>3 - Medium</option>
+                        <option value="4">4 - Hard</option>
+                        <option value="5">5 - Very Hard</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Question Types to Generate</label>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" class="ai-type-checkbox" value="multiple_choice" checked>
+                        Multiple Choice
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" class="ai-type-checkbox" value="true_false" checked>
+                        True/False
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" class="ai-type-checkbox" value="fill_blank">
+                        Fill in the Blank
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" class="ai-type-checkbox" value="matching">
+                        Matching
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                        <input type="checkbox" class="ai-type-checkbox" value="ordering">
+                        Ordering
+                    </label>
+                </div>
+            </div>
+
+            <!-- Image Options -->
+            <div class="form-group">
+                <label class="form-label">Add Image Questions? (Optional)</label>
+                <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+                    <label style="display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; padding: 0.75rem; background: var(--gray-50); border-radius: 8px; border: 1px solid var(--gray-200);">
+                        <input type="radio" name="image-option" value="none" checked style="margin-top: 3px;">
+                        <span>
+                            <strong>Text Only</strong>
+                            <div style="font-size: 0.75rem; color: var(--gray-500);">Standard quiz without images</div>
+                        </span>
+                    </label>
+                    <label style="display: flex; align-items: flex-start; gap: 0.5rem; cursor: pointer; padding: 0.75rem; background: var(--success-bg); border-radius: 8px; border: 1px solid var(--secondary);">
+                        <input type="radio" name="image-option" value="reference" style="margin-top: 3px;">
+                        <span>
+                            <strong>Include Image Questions</strong>
+                            <div style="font-size: 0.75rem; color: var(--gray-500);">Add "Identify this image" questions (planets, animals, landmarks, etc.)</div>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Reference Image Categories (shown when reference is selected) -->
+            <div id="reference-categories" class="form-group" style="display: none;">
+                <label class="form-label">What type of images?</label>
+                <div id="category-list" style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                    <!-- Categories loaded dynamically -->
+                </div>
+                <div style="margin-top: 0.5rem;">
+                    <label class="form-label" style="font-size: 0.875rem;">How many image questions?</label>
+                    <select id="ref-image-count" class="form-input" style="width: auto;">
+                        <option value="1">1 image question</option>
+                        <option value="2" selected>2 image questions</option>
+                        <option value="3">3 image questions</option>
+                        <option value="5">5 image questions</option>
+                    </select>
+                </div>
+                <small style="color: var(--gray-500); margin-top: 0.5rem; display: block;">You can edit the questions and answers after generation</small>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Concept Tags (comma-separated, optional)</label>
+                <input type="text" id="ai-concepts" class="form-input" placeholder="e.g., history, world war, europe">
+            </div>
+
+            <button type="button" id="generate-ai-btn" class="btn btn-primary" style="width: 100%;">
+                Generate Questions
+            </button>
+
+            <div id="ai-loading" style="display: none; text-align: center; padding: 2rem;">
+                <div style="font-size: 2rem; animation: pulse 1s infinite;">&#129302;</div>
+                <p>Generating questions... This may take up to 60 seconds.</p>
+            </div>
+
+            <div id="ai-results" style="margin-top: 1rem;"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(1.1); }
+}
+
+/* Image input group styling */
+.image-input-group {
+    display: flex;
+    gap: 0.5rem;
+}
+.image-input-group .form-input {
+    flex: 1;
+}
+.btn-upload {
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+/* Image preview styling */
+.image-preview {
+    margin-top: 0.5rem;
+}
+.image-preview img {
+    max-width: 200px;
+    max-height: 150px;
+    border-radius: 8px;
+    border: 2px solid var(--gray-200);
+    object-fit: cover;
+}
+.image-preview.large img {
+    max-width: 100%;
+    max-height: 300px;
+}
+
+/* Hotspot marker animation */
+#hotspot-marker {
+    animation: hotspot-pulse 2s infinite;
+}
+@keyframes hotspot-pulse {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3); }
+    50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.2); }
+}
+
+/* Range slider styling */
+.form-range {
+    -webkit-appearance: none;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--gray-200);
+    outline: none;
+}
+.form-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--primary);
+    cursor: pointer;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+.form-range::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--primary);
+    cursor: pointer;
+    border: 2px solid white;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+/* Grid 3 columns */
+.grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+}
+</style>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const quizId = {{ quiz.id }};
+const csrfToken = '{{ csrf_token() }}';
+
+// Modal handling
+function openModal(type, questionId = null) {
+    document.getElementById('question-modal').classList.add('active');
+    document.getElementById('question-type').value = type;
+    document.getElementById('question-id').value = questionId || '';
+    document.getElementById('modal-title').textContent = questionId ? 'Edit Question' : 'Add ' + formatTypeName(type);
+
+    // Hide all fields first
+    document.querySelectorAll('.question-fields').forEach(el => el.style.display = 'none');
+
+    // Show relevant fields
+    switch(type) {
+        case 'multiple_choice':
+            document.getElementById('mc-fields').style.display = 'block';
+            break;
+        case 'true_false':
+            document.getElementById('tf-fields').style.display = 'block';
+            break;
+        case 'fill_blank':
+            document.getElementById('fill-fields').style.display = 'block';
+            break;
+        case 'short_answer':
+            document.getElementById('short-fields').style.display = 'block';
+            break;
+        case 'matching':
+            document.getElementById('match-fields').style.display = 'block';
+            break;
+        case 'ordering':
+            document.getElementById('order-fields').style.display = 'block';
+            break;
+        case 'image_choice':
+            document.getElementById('imgchoice-fields').style.display = 'block';
+            break;
+        case 'image_label':
+            document.getElementById('imglabel-fields').style.display = 'block';
+            break;
+        case 'image_hotspot':
+            document.getElementById('hotspot-fields').style.display = 'block';
+            break;
+        case 'step_problem':
+            document.getElementById('step-fields').style.display = 'block';
+            break;
+    }
+}
+
+function formatTypeName(type) {
+    return type.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+function closeModal() {
+    document.getElementById('question-modal').classList.remove('active');
+    document.getElementById('question-form').reset();
+    clearMisconceptions();
+    document.getElementById('resource-url').value = '';
+    document.getElementById('resource-title').value = '';
+}
+
+// Question type clicks
+document.querySelectorAll('.question-type').forEach(el => {
+    el.addEventListener('click', e => {
+        openModal(e.currentTarget.dataset.type);
+    });
+});
+
+// Dynamic field helpers
+function addMatchPair() {
+    const container = document.getElementById('match-pairs');
+    const div = document.createElement('div');
+    div.className = 'match-pair-row flex gap-1 mb-1 flex-center';
+    div.innerHTML = `
+        <input type="text" class="form-input match-left" placeholder="Term">
+        <span style="font-size: 1.5rem;">=</span>
+        <input type="text" class="form-input match-right" placeholder="Definition">
+        <button type="button" class="btn btn-sm btn-danger" onclick="removeMatchPair(this)">X</button>
+    `;
+    container.appendChild(div);
+}
+
+function removeMatchPair(btn) {
+    const rows = document.querySelectorAll('.match-pair-row');
+    if (rows.length > 1) {
+        btn.closest('.match-pair-row').remove();
+    }
+}
+
+function addMisconception() {
+    const container = document.getElementById('misconceptions-list');
+    const div = document.createElement('div');
+    div.className = 'misconception-item';
+    div.style.cssText = 'margin-bottom: 0.5rem; padding: 0.5rem; background: var(--bg-card); border-radius: 4px;';
+    div.innerHTML = `
+        <input type="text" class="form-input misconception-answer" placeholder="Wrong answer (e.g., '3' or 'option text')" style="margin-bottom: 0.25rem;">
+        <input type="text" class="form-input misconception-explanation" placeholder="Why it's wrong (e.g., 'Forgot to carry the 1')">
+        <button type="button" class="btn btn-sm btn-danger" onclick="this.parentElement.remove()" style="margin-top: 0.25rem;">Remove</button>
+    `;
+    container.appendChild(div);
+}
+
+function getMisconceptions() {
+    const items = document.querySelectorAll('.misconception-item');
+    const misconceptions = [];
+    items.forEach(item => {
+        const answer = item.querySelector('.misconception-answer').value.trim();
+        const explanation = item.querySelector('.misconception-explanation').value.trim();
+        if (answer && explanation) {
+            misconceptions.push({ wrong_answer: answer, explanation: explanation });
+        }
+    });
+    return misconceptions;
+}
+
+function clearMisconceptions() {
+    const container = document.getElementById('misconceptions-list');
+    container.innerHTML = `
+        <div class="misconception-item" style="margin-bottom: 0.5rem; padding: 0.5rem; background: var(--bg-card); border-radius: 4px;">
+            <input type="text" class="form-input misconception-answer" placeholder="Wrong answer (e.g., '3' or 'option text')" style="margin-bottom: 0.25rem;">
+            <input type="text" class="form-input misconception-explanation" placeholder="Why it's wrong (e.g., 'Forgot to carry the 1')">
+        </div>
+    `;
+}
+
+function addOrderItem() {
+    const container = document.getElementById('order-items');
+    const count = container.children.length + 1;
+    const div = document.createElement('div');
+    div.className = 'flex gap-1 mb-1 flex-center';
+    div.innerHTML = `
+        <span class="order-num" style="font-weight: bold; width: 24px;">${count}.</span>
+        <input type="text" class="form-input order-item" placeholder="Item ${count}">
+        <button type="button" class="btn btn-sm btn-danger" onclick="removeOrderItem(this)">X</button>
+    `;
+    container.appendChild(div);
+    renumberOrderItems();
+}
+
+function removeOrderItem(btn) {
+    const rows = document.querySelectorAll('#order-items > div');
+    if (rows.length > 2) {
+        btn.closest('div').remove();
+        renumberOrderItems();
+    }
+}
+
+function renumberOrderItems() {
+    document.querySelectorAll('#order-items > div').forEach((div, i) => {
+        div.querySelector('.order-num').textContent = (i + 1) + '.';
+    });
+}
+
+function addImageOption() {
+    const container = document.getElementById('imgchoice-options');
+    const count = container.children.length;
+    const optionLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const div = document.createElement('div');
+    div.className = 'imgchoice-option-row mb-1';
+    div.style.cssText = 'padding: 0.75rem; background: var(--gray-50); border-radius: 8px;';
+    div.innerHTML = `
+        <div class="flex gap-1 mb-1 flex-center">
+            <input type="radio" name="imgchoice-correct" value="${count}">
+            <span style="font-weight: 600; color: var(--gray-600);">Option ${optionLetters[count] || count + 1}</span>
+            <button type="button" class="btn btn-sm btn-danger" onclick="removeImageOption(this)" style="margin-left: auto;">X</button>
+        </div>
+        <div class="image-input-group mb-1">
+            <input type="text" class="form-input imgchoice-url" placeholder="Image URL (optional)" oninput="previewImageOption(this)">
+            <label class="btn btn-secondary btn-upload">
+                Upload
+                <input type="file" accept="image/*" onchange="uploadImageOption(this)" style="display: none;">
+            </label>
+        </div>
+        <input type="text" class="form-input imgchoice-label" placeholder="Text label">
+        <div class="imgchoice-preview image-preview mt-1"></div>
+    `;
+    container.appendChild(div);
+}
+
+function removeImageOption(btn) {
+    const container = document.getElementById('imgchoice-options');
+    if (container.children.length > 2) {
+        btn.closest('.imgchoice-option-row').remove();
+        // Re-number options
+        container.querySelectorAll('.imgchoice-option-row').forEach((row, i) => {
+            row.querySelector('input[type="radio"]').value = i;
+            const optionLetters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            row.querySelector('span').textContent = `Option ${optionLetters[i] || i + 1}`;
+        });
+    }
+}
+
+// ==================== IMAGE UPLOAD & PREVIEW FUNCTIONS ====================
+
+async function uploadImage(fileInput, urlInputId, previewId) {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const response = await fetch('/api/image/upload', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken },
+            body: formData
+        });
+
+        const data = await response.json();
+        if (data.success) {
+            document.getElementById(urlInputId).value = data.image_url;
+            previewImage(document.getElementById(urlInputId), previewId);
+        } else {
+            alert('Upload failed: ' + (data.error || 'Unknown error'));
+        }
+    } catch (err) {
+        console.error('Upload error:', err);
+        alert('Failed to upload image');
+    }
+
+    fileInput.value = ''; // Reset file input
+}
+
+function previewImage(input, previewId) {
+    const url = input.value.trim();
+    const preview = document.getElementById(previewId);
+
+    if (url) {
+        preview.innerHTML = `<img src="${url}" alt="Preview" onerror="this.parentElement.innerHTML='<span style=\\'color:var(--danger);font-size:0.75rem;\\'>Failed to load image</span>'">`;
+    } else {
+        preview.innerHTML = '';
+    }
+}
+
+async function uploadImageOption(fileInput) {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const row = fileInput.closest('.imgchoice-option-row');
+    const urlInput = row.querySelector('.imgchoice-url');
+    const preview = row.querySelector('.imgchoice-preview');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const response = await fetch('/api/image/upload', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken },
+            body: formData
+        });
+
+        const data = await response.json();
+        if (data.success) {
+            urlInput.value = data.image_url;
+            preview.innerHTML = `<img src="${data.image_url}" alt="Preview">`;
+        } else {
+            alert('Upload failed: ' + (data.error || 'Unknown error'));
+        }
+    } catch (err) {
+        console.error('Upload error:', err);
+        alert('Failed to upload image');
+    }
+
+    fileInput.value = '';
+}
+
+function previewImageOption(input) {
+    const url = input.value.trim();
+    const row = input.closest('.imgchoice-option-row');
+    const preview = row.querySelector('.imgchoice-preview');
+
+    if (url) {
+        preview.innerHTML = `<img src="${url}" alt="Preview" onerror="this.parentElement.innerHTML='<span style=\\'color:var(--danger);font-size:0.75rem;\\'>Failed to load</span>'">`;
+    } else {
+        preview.innerHTML = '';
+    }
+}
+
+// ==================== HOTSPOT FUNCTIONS ====================
+
+let hotspotX = 50;
+let hotspotY = 50;
+let hotspotRadius = 15;
+
+function loadHotspotImage() {
+    const url = document.getElementById('hotspot-image').value.trim();
+    const img = document.getElementById('hotspot-preview-img');
+    const placeholder = document.getElementById('hotspot-placeholder');
+    const marker = document.getElementById('hotspot-marker');
+
+    if (url) {
+        img.src = url;
+        img.onload = function() {
+            placeholder.style.display = 'none';
+            img.style.display = 'block';
+            marker.style.display = 'block';
+            updateHotspotMarker();
+        };
+        img.onerror = function() {
+            placeholder.innerHTML = '<span style="color: var(--danger);">Failed to load image</span>';
+            placeholder.style.display = 'flex';
+            img.style.display = 'none';
+            marker.style.display = 'none';
+        };
+    } else {
+        placeholder.innerHTML = '<span>Upload or paste an image URL to start</span>';
+        placeholder.style.display = 'flex';
+        img.style.display = 'none';
+        marker.style.display = 'none';
+    }
+}
+
+async function uploadHotspotImage(fileInput) {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+        const response = await fetch('/api/image/upload', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken },
+            body: formData
+        });
+
+        const data = await response.json();
+        if (data.success) {
+            document.getElementById('hotspot-image').value = data.image_url;
+            loadHotspotImage();
+        } else {
+            alert('Upload failed: ' + (data.error || 'Unknown error'));
+        }
+    } catch (err) {
+        console.error('Upload error:', err);
+        alert('Failed to upload image');
+    }
+
+    fileInput.value = '';
+}
+
+function setHotspotPosition(event) {
+    const img = document.getElementById('hotspot-preview-img');
+    const rect = img.getBoundingClientRect();
+
+    // Calculate percentage position
+    const x = ((event.clientX - rect.left) / rect.width) * 100;
+    const y = ((event.clientY - rect.top) / rect.height) * 100;
+
+    hotspotX = Math.round(x * 10) / 10;
+    hotspotY = Math.round(y * 10) / 10;
+
+    // Update hidden inputs
+    document.getElementById('hotspot-x').value = hotspotX;
+    document.getElementById('hotspot-y').value = hotspotY;
+
+    // Update manual inputs
+    document.getElementById('hotspot-x-manual').value = Math.round(hotspotX);
+    document.getElementById('hotspot-y-manual').value = Math.round(hotspotY);
+
+    updateHotspotMarker();
+}
+
+function updateHotspotRadius(value) {
+    hotspotRadius = parseInt(value);
+    document.getElementById('radius-display').textContent = hotspotRadius;
+    document.getElementById('hotspot-tolerance').value = hotspotRadius;
+    document.getElementById('hotspot-radius-manual').value = hotspotRadius;
+    updateHotspotMarker();
+}
+
+function updateHotspotFromManual() {
+    hotspotX = parseFloat(document.getElementById('hotspot-x-manual').value) || 50;
+    hotspotY = parseFloat(document.getElementById('hotspot-y-manual').value) || 50;
+    hotspotRadius = parseInt(document.getElementById('hotspot-radius-manual').value) || 15;
+
+    document.getElementById('hotspot-x').value = hotspotX;
+    document.getElementById('hotspot-y').value = hotspotY;
+    document.getElementById('hotspot-tolerance').value = hotspotRadius;
+    document.getElementById('hotspot-radius').value = hotspotRadius;
+    document.getElementById('radius-display').textContent = hotspotRadius;
+
+    updateHotspotMarker();
+}
+
+function updateHotspotMarker() {
+    const img = document.getElementById('hotspot-preview-img');
+    const marker = document.getElementById('hotspot-marker');
+
+    if (img.style.display === 'none') return;
+
+    // Calculate pixel position and size
+    const imgWidth = img.offsetWidth;
+    const imgHeight = img.offsetHeight;
+
+    const pixelX = (hotspotX / 100) * imgWidth;
+    const pixelY = (hotspotY / 100) * imgHeight;
+
+    // Radius is a percentage of the smaller dimension
+    const minDimension = Math.min(imgWidth, imgHeight);
+    const pixelRadius = (hotspotRadius / 100) * minDimension;
+
+    marker.style.left = pixelX + 'px';
+    marker.style.top = pixelY + 'px';
+    marker.style.width = (pixelRadius * 2) + 'px';
+    marker.style.height = (pixelRadius * 2) + 'px';
+}
+
+function addLabelItem() {
+    const container = document.getElementById('imglabel-labels');
+    const count = container.children.length + 1;
+    const div = document.createElement('div');
+    div.className = 'flex gap-1 mb-1 flex-center';
+    div.innerHTML = `
+        <span style="width: 60px;">Part ${count}:</span>
+        <input type="text" class="form-input imglabel-item" placeholder="Label for part ${count}">
+        <button type="button" class="btn btn-sm btn-danger" onclick="removeLabelItem(this)">X</button>
+    `;
+    container.appendChild(div);
+}
+
+function removeLabelItem(btn) {
+    const rows = document.querySelectorAll('#imglabel-labels > div');
+    if (rows.length > 1) {
+        btn.closest('div').remove();
+    }
+}
+
+function addStep() {
+    const container = document.getElementById('step-list');
+    const div = document.createElement('div');
+    div.className = 'step-editor mb-1';
+    div.style.cssText = 'padding: 0.5rem; background: var(--gray-50); border-radius: 4px;';
+    div.innerHTML = `
+        <input type="text" class="form-input step-instruction mb-1" placeholder="Step instruction">
+        <input type="text" class="form-input step-expected mb-1" placeholder="Expected answer">
+        <input type="text" class="form-input step-hint" placeholder="Hint (optional)">
+        <button type="button" class="btn btn-sm btn-danger mt-1" onclick="this.parentElement.remove()">Remove</button>
+    `;
+    container.appendChild(div);
+}
+
+// Form submission
+document.getElementById('question-form').addEventListener('submit', async e => {
+    e.preventDefault();
+
+    const type = document.getElementById('question-type').value;
+    const questionId = document.getElementById('question-id').value;
+    let content = {};
+    let correctAnswer = null;
+
+    try {
+        switch(type) {
+            case 'multiple_choice':
+                const mcOptions = Array.from(document.querySelectorAll('.mc-option'))
+                    .map(el => el.value.trim())
+                    .filter(v => v);
+                if (mcOptions.length < 2) {
+                    alert('Please enter at least 2 options');
+                    return;
+                }
+                const mcCorrect = parseInt(document.querySelector('input[name="mc-correct"]:checked').value);
+                content = {
+                    question: document.getElementById('mc-question').value.trim(),
+                    options: mcOptions
+                };
+                correctAnswer = mcCorrect;
+                break;
+
+            case 'true_false':
+                content = {
+                    question: document.getElementById('tf-question').value.trim()
+                };
+                correctAnswer = document.querySelector('input[name="tf-correct"]:checked').value === 'true';
+                break;
+
+            case 'fill_blank':
+                const fillQ = document.getElementById('fill-question').value.trim();
+                const fillA = document.getElementById('fill-answer').value.trim();
+                if (!fillQ || !fillA) {
+                    alert('Please enter both question and answer');
+                    return;
+                }
+                content = {
+                    question: fillQ
+                };
+                const fillAnswers = fillA.split(',').map(a => a.trim()).filter(a => a);
+                correctAnswer = fillAnswers.length === 1 ? fillAnswers[0] : fillAnswers;
+                break;
+
+            case 'short_answer':
+                content = {
+                    question: document.getElementById('short-question').value.trim(),
+                    keywords: document.getElementById('short-keywords').value.split(',').map(k => k.trim()).filter(k => k),
+                    model_answer: document.getElementById('short-model').value.trim()
+                };
+                correctAnswer = content.keywords;
+                break;
+
+            case 'matching':
+                const matchPairs = [];
+                document.querySelectorAll('.match-pair-row').forEach(row => {
+                    const left = row.querySelector('.match-left').value.trim();
+                    const right = row.querySelector('.match-right').value.trim();
+                    if (left && right) {
+                        matchPairs.push({ left, right });
+                    }
+                });
+                if (matchPairs.length < 2) {
+                    alert('Please enter at least 2 matching pairs');
+                    return;
+                }
+                content = {
+                    instructions: document.getElementById('match-instructions').value.trim(),
+                    pairs: matchPairs
+                };
+                correctAnswer = {};
+                matchPairs.forEach(p => { correctAnswer[p.left] = p.right; });
+                break;
+
+            case 'ordering':
+                const orderItems = Array.from(document.querySelectorAll('.order-item'))
+                    .map(el => el.value.trim())
+                    .filter(v => v);
+                if (orderItems.length < 2) {
+                    alert('Please enter at least 2 items to order');
+                    return;
+                }
+                content = {
+                    instructions: document.getElementById('order-instructions').value.trim(),
+                    items: orderItems
+                };
+                correctAnswer = orderItems; // Correct order
+                break;
+
+            case 'image_choice':
+                const imgOptions = [];
+                let imgCorrectIdx = 0;
+                let validOptionCount = 0;
+                document.querySelectorAll('#imgchoice-options .imgchoice-option-row').forEach((row, i) => {
+                    const url = row.querySelector('.imgchoice-url').value.trim();
+                    const label = row.querySelector('.imgchoice-label').value.trim();
+                    // Allow options with either image, label, or both
+                    if (url || label) {
+                        imgOptions.push({ url: url || null, label: label || `Option ${i + 1}` });
+                        if (row.querySelector('input[type="radio"]').checked) {
+                            imgCorrectIdx = validOptionCount;
+                        }
+                        validOptionCount++;
+                    }
+                });
+                if (imgOptions.length < 2) {
+                    alert('Please enter at least 2 options (each needs an image URL or text label)');
+                    return;
+                }
+                // Get optional main question image
+                const mainImageUrl = document.getElementById('imgchoice-main-url')?.value.trim() || '';
+                content = {
+                    question: document.getElementById('imgchoice-question').value.trim(),
+                    image_url: mainImageUrl || null,
+                    options: imgOptions
+                };
+                correctAnswer = imgCorrectIdx;
+                break;
+
+            case 'image_label':
+                const labels = Array.from(document.querySelectorAll('.imglabel-item'))
+                    .map(el => el.value.trim())
+                    .filter(v => v);
+                content = {
+                    instructions: document.getElementById('imglabel-instructions').value.trim(),
+                    image_url: document.getElementById('imglabel-image').value.trim(),
+                    label_count: labels.length
+                };
+                correctAnswer = labels;
+                break;
+
+            case 'image_hotspot':
+                content = {
+                    question: document.getElementById('hotspot-question').value.trim(),
+                    image_url: document.getElementById('hotspot-image').value.trim(),
+                    target_x: parseInt(document.getElementById('hotspot-x').value),
+                    target_y: parseInt(document.getElementById('hotspot-y').value),
+                    tolerance: parseInt(document.getElementById('hotspot-tolerance').value)
+                };
+                correctAnswer = {
+                    x: content.target_x,
+                    y: content.target_y,
+                    tolerance: content.tolerance
+                };
+                break;
+
+            case 'step_problem':
+                const steps = [];
+                document.querySelectorAll('.step-editor').forEach(div => {
+                    const instruction = div.querySelector('.step-instruction').value.trim();
+                    const expected = div.querySelector('.step-expected').value.trim();
+                    const hint = div.querySelector('.step-hint').value.trim();
+                    if (instruction && expected) {
+                        steps.push({
+                            instruction,
+                            expected,
+                            hints: hint ? [hint] : []
+                        });
+                    }
+                });
+                if (steps.length < 1) {
+                    alert('Please enter at least 1 step');
+                    return;
+                }
+                content = {
+                    title: document.getElementById('step-title').value.trim(),
+                    problem: document.getElementById('step-problem').value.trim(),
+                    steps: steps
+                };
+                correctAnswer = {};
+                steps.forEach((s, i) => { correctAnswer[i] = s.expected; });
+                break;
+        }
+
+        if (!content.question && !content.title && !content.instructions && !content.problem) {
+            alert('Please enter the question text');
+            return;
+        }
+
+    } catch (err) {
+        console.error(err);
+        alert('Error processing form data');
+        return;
+    }
+
+    const data = {
+        question_type: type,
+        content: content,
+        correct_answer: correctAnswer,
+        points: parseFloat(document.getElementById('points').value) || 1,
+        difficulty_level: parseInt(document.getElementById('difficulty').value) || 3,
+        concept_tags: document.getElementById('concept-tags').value.split(',').map(t => t.trim()).filter(t => t),
+        hints: document.getElementById('hints').value.split('\n').map(h => h.trim()).filter(h => h),
+        resource_url: document.getElementById('resource-url').value.trim() || null,
+        resource_title: document.getElementById('resource-title').value.trim() || null,
+        misconceptions: getMisconceptions()
+    };
+
+    const url = questionId
+        ? `/teacher/quiz/${quizId}/question/${questionId}`
+        : `/teacher/quiz/${quizId}/question`;
+
+    try {
+        const response = await fetch(url, {
+            method: questionId ? 'PUT' : 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (response.ok && result.success) {
+            location.reload();
+        } else {
+            alert('Error saving question: ' + (result.error || 'Unknown error'));
+        }
+    } catch (err) {
+        console.error(err);
+        alert('Network error saving question');
+    }
+});
+
+// Delete question
+document.querySelectorAll('.delete-question').forEach(btn => {
+    btn.addEventListener('click', async e => {
+        if (!confirm('Delete this question?')) return;
+
+        const item = e.target.closest('.question-item');
+        const questionId = item.dataset.id;
+
+        const response = await fetch(`/teacher/quiz/${quizId}/question/${questionId}`, {
+            method: 'DELETE',
+            headers: { 'X-CSRFToken': csrfToken }
+        });
+
+        if (response.ok) {
+            item.remove();
+            if (document.querySelectorAll('.question-item').length === 0) {
+                document.getElementById('questions-list').innerHTML = '<div class="empty-state"><p>Click on question types to add them</p></div>';
+            }
+        }
+    });
+});
+
+// Publish/Unpublish
+document.getElementById('publish-btn').addEventListener('click', async () => {
+    const response = await fetch(`/teacher/quiz/${quizId}/publish`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken }
+    });
+
+    if (response.ok) {
+        location.reload();
+    }
+});
+
+// ==================== AI QUIZ GENERATOR ====================
+const aiModal = document.getElementById('ai-modal');
+const openAiBtn = document.getElementById('open-ai-modal');
+const closeAiBtn = document.getElementById('close-ai-modal');
+const generateBtn = document.getElementById('generate-ai-btn');
+const aiResults = document.getElementById('ai-results');
+const aiLoading = document.getElementById('ai-loading');
+const refCategories = document.getElementById('reference-categories');
+const categoryList = document.getElementById('category-list');
+
+// Load reference image categories
+async function loadReferenceCategories() {
+    try {
+        const response = await fetch('/api/reference-images/categories');
+        const data = await response.json();
+        if (data.categories) {
+            categoryList.innerHTML = data.categories.map(cat => `
+                <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; background: var(--bg-card); border: 1px solid var(--gray-300); border-radius: 6px; cursor: pointer;">
+                    <input type="checkbox" class="ref-category" value="${cat.id}" checked>
+                    <span>${cat.name}</span>
+                    <span style="font-size: 0.7rem; color: var(--gray-400);">(${cat.count})</span>
+                </label>
+            `).join('');
+        }
+    } catch (err) {
+        console.error('Failed to load categories:', err);
+    }
+}
+
+// Handle image option changes
+document.querySelectorAll('input[name="image-option"]').forEach(radio => {
+    radio.addEventListener('change', (e) => {
+        refCategories.style.display = e.target.value === 'reference' ? 'block' : 'none';
+        if (e.target.value === 'reference' && categoryList.innerHTML === '') {
+            loadReferenceCategories();
+        }
+    });
+});
+
+openAiBtn.addEventListener('click', () => {
+    aiModal.style.display = 'flex';
+});
+
+closeAiBtn.addEventListener('click', () => {
+    aiModal.style.display = 'none';
+});
+
+aiModal.addEventListener('click', (e) => {
+    if (e.target === aiModal) {
+        aiModal.style.display = 'none';
+    }
+});
+
+// PDF file status
+const pdfFileInput = document.getElementById('pdf-file');
+const pdfStatus = document.getElementById('pdf-status');
+
+pdfFileInput.addEventListener('change', function() {
+    if (this.files.length > 0) {
+        const file = this.files[0];
+        pdfStatus.innerHTML = `<span style="color: var(--secondary);">Selected: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB)</span>`;
+    } else {
+        pdfStatus.innerHTML = '';
+    }
+});
+
+generateBtn.addEventListener('click', async () => {
+    const topic = document.getElementById('ai-topic').value.trim();
+    const numQuestions = parseInt(document.getElementById('ai-num-questions').value);
+    const difficulty = parseInt(document.getElementById('ai-difficulty').value);
+    const concepts = document.getElementById('ai-concepts').value.split(',').map(c => c.trim()).filter(c => c);
+    const pdfFile = pdfFileInput.files[0];
+
+    // Get image option
+    const imageOption = document.querySelector('input[name="image-option"]:checked').value;
+    const useReferenceImages = imageOption === 'reference';
+
+    // Get selected reference categories and count
+    const referenceCategories = [];
+    let referenceImageCount = 2;
+    if (useReferenceImages) {
+        document.querySelectorAll('.ref-category:checked').forEach(cb => {
+            referenceCategories.push(cb.value);
+        });
+        referenceImageCount = parseInt(document.getElementById('ref-image-count').value) || 2;
+    }
+
+    // Get selected question types
+    const questionTypes = [];
+    document.querySelectorAll('.ai-type-checkbox:checked').forEach(cb => {
+        questionTypes.push(cb.value);
+    });
+
+    // Validation
+    if (!pdfFile && !topic) {
+        alert('Please enter a topic or upload a PDF file');
+        return;
+    }
+
+    if (questionTypes.length === 0) {
+        alert('Please select at least one question type');
+        return;
+    }
+
+    // Show loading with auto-scroll
+    aiLoading.style.display = 'block';
+    aiResults.innerHTML = '';
+    generateBtn.disabled = true;
+    generateBtn.textContent = pdfFile ? 'Processing PDF...' : 'Generating...';
+
+    // Auto-scroll to loading indicator
+    aiLoading.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    try {
+        let response;
+
+        if (pdfFile) {
+            // Use PDF upload endpoint
+            const formData = new FormData();
+            formData.append('pdf_file', pdfFile);
+            formData.append('prompt', topic || 'Create a comprehensive quiz covering the main topics');
+            formData.append('quiz_type', questionTypes[0] || 'multiple_choice');
+            formData.append('num_questions', numQuestions);
+            formData.append('difficulty', difficulty);
+
+            response = await fetch('/api/ai/generate-quiz-from-pdf', {
+                method: 'POST',
+                body: formData
+            });
+        } else {
+            // Use regular topic-based endpoint
+            response = await fetch('/api/ai/generate-quiz', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    topic,
+                    num_questions: numQuestions,
+                    question_types: questionTypes,
+                    difficulty,
+                    concepts,
+                    use_reference_images: useReferenceImages,
+                    reference_categories: referenceCategories,
+                    reference_image_count: referenceImageCount
+                })
+            });
+        }
+
+        const data = await response.json();
+
+        if (data.error) {
+            aiResults.innerHTML = `<div style="color: var(--danger); padding: 1rem; background: var(--danger-bg, #FEE2E2); border-radius: 8px;">${escapeHtml(data.error)}${data.raw ? '<br><small>Raw: ' + escapeHtml(data.raw) + '</small>' : ''}</div>`;
+            return;
+        }
+
+        // Display generated questions
+        displayAIQuestions(data.questions);
+
+    } catch (err) {
+        aiResults.innerHTML = `<div style="color: var(--danger); padding: 1rem; background: var(--danger-bg, #FEE2E2); border-radius: 8px;">Error: ${escapeHtml(err.message)}</div>`;
+    } finally {
+        aiLoading.style.display = 'none';
+        generateBtn.disabled = false;
+        generateBtn.textContent = 'Generate Questions';
+    }
+});
+
+function safeStr(val) {
+    if (val === undefined || val === null || val === 'undefined') return '';
+    return String(val);
+}
+
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function displayAIQuestions(questions) {
+    if (!questions || questions.length === 0) {
+        aiResults.innerHTML = '<div style="padding: 1rem; color: var(--gray-500);">No questions generated. Try a different topic.</div>';
+        return;
+    }
+
+    let html = `<div style="margin-bottom: 1rem; font-weight: 600; color: #10B981;">&#10003; ${questions.length} questions generated successfully!</div>`;
+
+    questions.forEach((q, index) => {
+        const questionText = safeStr(q.question) || `Question ${index + 1}`;
+        const qType = safeStr(q.type) || 'multiple_choice';
+        const qDifficulty = q.difficulty || 3;
+        const options = Array.isArray(q.options) ? q.options.filter(o => o && safeStr(o) !== 'undefined') : [];
+        const concepts = Array.isArray(q.concepts) ? q.concepts.filter(c => c && safeStr(c) !== 'undefined') : [];
+        const hasImage = q.image_url;
+        const imageUrl = safeStr(q.image_url);
+        const imagePrompt = safeStr(q.image_prompt);
+        const imageError = safeStr(q.image_error);
+
+        let detailsHtml = '';
+        if (options.length > 0) {
+            detailsHtml = `<div style="font-size: 0.875rem; color: var(--gray-600); margin-top: 0.5rem;"><strong>Options:</strong> ${options.map(o => safeStr(o)).join(' | ')}</div>`;
+        }
+        if (qType === 'matching' && q.pairs) {
+            const pairsList = Object.entries(q.pairs).map(([k, v]) => `${safeStr(k)} → ${safeStr(v)}`).join(', ');
+            detailsHtml = `<div style="font-size: 0.875rem; color: var(--gray-600); margin-top: 0.5rem;"><strong>Pairs:</strong> ${pairsList}</div>`;
+        }
+        if (qType === 'ordering' && Array.isArray(q.correct_answer)) {
+            detailsHtml = `<div style="font-size: 0.875rem; color: var(--gray-600); margin-top: 0.5rem;"><strong>Order:</strong> ${q.correct_answer.map(i => safeStr(i)).join(' → ')}</div>`;
+        }
+        if (qType === 'true_false') {
+            detailsHtml = `<div style="font-size: 0.875rem; color: var(--gray-600); margin-top: 0.5rem;"><strong>Answer:</strong> ${q.correct_answer ? 'True' : 'False'}</div>`;
+        }
+        if (qType === 'fill_blank' && Array.isArray(q.correct_answer)) {
+            detailsHtml = `<div style="font-size: 0.875rem; color: var(--gray-600); margin-top: 0.5rem;"><strong>Answers:</strong> ${q.correct_answer.map(a => safeStr(a)).join(', ')}</div>`;
+        }
+
+        // Image display HTML
+        let imageHtml = '';
+        const isReferenceImage = q.is_reference_image;
+        const imageCredit = safeStr(q.image_credit);
+
+        if (hasImage) {
+            imageHtml = `<div style="margin-top: 0.75rem; text-align: center;">
+                <img src="${imageUrl}" alt="Question image" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 2px solid #10B981;" onerror="this.src='https://via.placeholder.com/200x150?text=Image'">
+                <div style="font-size: 0.7rem; color: var(--secondary); margin-top: 0.25rem;">
+                    ${isReferenceImage ? 'Reference image' : 'AI generated image'}
+                    ${imageCredit ? ` (${imageCredit})` : ''}
+                </div>
+            </div>`;
+        } else if (imageError) {
+            imageHtml = `<div style="font-size: 0.75rem; color: var(--danger); margin-top: 0.5rem; padding: 0.5rem; background: var(--danger-bg, #FEE2E2); border-radius: 4px;">
+                <strong>Image failed:</strong> ${imageError}<br>
+                <span style="color: var(--warning);">Tip: Try "Use Reference Images" option for reliable educational images.</span>
+            </div>`;
+        } else if (imagePrompt) {
+            imageHtml = `<div style="font-size: 0.75rem; color: var(--primary); margin-top: 0.5rem; padding: 0.5rem; background: var(--bg-card); border-radius: 4px;">
+                <strong>Image prompt:</strong> ${imagePrompt}
+            </div>`;
+        }
+
+        html += `
+        <div class="ai-question-preview" data-index="${index}" style="border: 1px solid ${hasImage ? 'var(--secondary)' : 'var(--gray-200)'}; border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; ${hasImage ? 'background: var(--success-bg, #ECFDF5);' : ''}">
+            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;">
+                <div>
+                    <span class="badge badge-primary">${qType.replace('_', ' ')}</span>
+                    <span class="badge badge-secondary">Difficulty: ${qDifficulty}</span>
+                    ${hasImage ? (isReferenceImage ? '<span class="badge" style="background: var(--secondary); color: white;">Reference Image</span>' : '<span class="badge" style="background: var(--secondary); color: white;">AI Image</span>') : ''}
+                </div>
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" class="ai-question-select" data-index="${index}" checked>
+                    Add to quiz
+                </label>
+            </div>
+            <div style="font-weight: 600; margin-bottom: 0.5rem;">${questionText}</div>
+            ${detailsHtml}
+            ${imageHtml}
+            ${concepts.length > 0 ? `<div style="font-size: 0.75rem; margin-top: 0.5rem;">${concepts.map(c => `<span class="badge badge-secondary">${safeStr(c)}</span>`).join(' ')}</div>` : ''}
+        </div>`;
+    });
+
+    html += `
+    <div style="margin-top: 1rem; display: flex; gap: 0.5rem;">
+        <button type="button" id="add-selected-ai" class="btn btn-primary">Add Selected to Quiz</button>
+        <button type="button" id="regenerate-ai" class="btn btn-secondary">Regenerate</button>
+    </div>`;
+
+    aiResults.innerHTML = html;
+
+    // Store questions for adding
+    window.generatedQuestions = questions;
+
+    // Add selected questions handler
+    document.getElementById('add-selected-ai').addEventListener('click', addSelectedAIQuestions);
+    document.getElementById('regenerate-ai').addEventListener('click', () => generateBtn.click());
+}
+
+async function addSelectedAIQuestions() {
+    const selectedIndices = [];
+    document.querySelectorAll('.ai-question-select:checked').forEach(cb => {
+        selectedIndices.push(parseInt(cb.dataset.index));
+    });
+
+    if (selectedIndices.length === 0) {
+        alert('Please select at least one question');
+        return;
+    }
+
+    const btn = document.getElementById('add-selected-ai');
+    btn.disabled = true;
+    btn.textContent = 'Adding...';
+
+    let added = 0;
+    for (const index of selectedIndices) {
+        const q = window.generatedQuestions[index];
+
+        // Build content and correctAnswer based on type
+        let content = { question: q.question };
+        let correctAnswer = q.correct_answer;
+
+        if (q.type === 'multiple_choice' && q.options) {
+            content.options = q.options;
+        } else if (q.type === 'image_choice' && q.options) {
+            // For image_choice, options can be text labels or image objects
+            content.options = q.options.map(opt => {
+                if (typeof opt === 'string') {
+                    return { label: opt, url: null };
+                }
+                return opt;
+            });
+        } else if (q.type === 'matching' && q.pairs) {
+            content.pairs = Object.entries(q.pairs).map(([left, right]) => ({ left, right }));
+        } else if (q.type === 'ordering') {
+            content.items = q.correct_answer;
+        }
+
+        // Include image if generated
+        if (q.image_url) {
+            content.image_url = q.image_url;
+        }
+        if (q.image_prompt) {
+            content.image_prompt = q.image_prompt;
+        }
+
+        // Add hints
+        const hints = q.hints || [];
+
+        try {
+            const response = await fetch(`/teacher/quiz/${quizId}/question`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({
+                    question_type: q.type,
+                    content: content,
+                    correct_answer: correctAnswer,
+                    hints: hints,
+                    difficulty_level: q.difficulty,
+                    concept_tags: q.concepts || []
+                })
+            });
+
+            if (response.ok) {
+                added++;
+            }
+        } catch (err) {
+            console.error('Failed to add question:', err);
+        }
+    }
+
+    if (added > 0) {
+        alert(`${added} question(s) added to quiz!`);
+        aiModal.style.display = 'none';
+        location.reload();
+    } else {
+        btn.disabled = false;
+        btn.textContent = 'Add Selected to Quiz';
+        alert('Failed to add questions. Please try again.');
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,390 @@
+{% extends 'base.html' %}
+
+{% block title %}My Progress{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="flex flex-between flex-center mb-3">
+    <h1>My Learning Progress</h1>
+    <a href="{{ url_for('student_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+<!-- Overview Stats -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-value">{{ (profile.problem_solving.get('accuracy', 0) * 100)|round(1) }}%</div>
+        <div class="stat-label">Overall Accuracy</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ profile.problem_solving.get('total_questions', 0) }}</div>
+        <div class="stat-label">Questions Answered</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ (profile.get('persistence_score', 0) * 100)|round }}%</div>
+        <div class="stat-label">Persistence Score</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ (profile.get('engagement_score', 0) * 100)|round }}%</div>
+        <div class="stat-label">Engagement Score</div>
+    </div>
+</div>
+
+<!-- Progress Trends Chart -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Score Trends Over Time</h2>
+    </div>
+    <div style="padding: 1rem;">
+        {% if attempts and attempts|length > 1 %}
+        <canvas id="progressChart" height="200"></canvas>
+        {% else %}
+        <div class="empty-state">
+            <p>Complete more quizzes to see your progress trends.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <!-- Concept Mastery -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Concept Mastery</h2>
+        </div>
+
+        {% if mastery_data %}
+            {% for m in mastery_data|sort(attribute='mastery_score', reverse=true) %}
+            <div style="margin-bottom: 1rem;">
+                <div class="flex flex-between mb-1">
+                    <span>{{ m.concept_tag }}</span>
+                    <span>{{ (m.mastery_score * 100)|round }}%</span>
+                </div>
+                <div class="progress-bar" style="width: 100%; height: 8px;">
+                    <div class="progress-fill" style="width: {{ (m.mastery_score * 100)|round }}%; background: {% if m.mastery_score >= 0.8 %}var(--secondary){% elif m.mastery_score >= 0.5 %}var(--warning){% else %}var(--danger){% endif %};"></div>
+                </div>
+                <small style="color: var(--gray-500);">{{ m.correct_count }}/{{ m.total_count }} correct</small>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state">
+                <p>Complete some quizzes to track your concept mastery.</p>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Learning Insights -->
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Learning Insights</h2>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+            <!-- Hint Usage -->
+            <div style="padding: 1rem; background: var(--gray-50); border-radius: 8px;">
+                <h4 style="margin-bottom: 0.5rem;">Hint Usage</h4>
+                <p style="font-size: 2rem; font-weight: 700; color: var(--warning);">
+                    {{ profile.hint_usage.get('total_hints', 0) }}
+                </p>
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    hints used across {{ profile.hint_usage.get('questions_with_hints', 0) }} questions
+                </p>
+                {% if profile.hint_usage.get('performance_after_hint') is not none %}
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    {{ (profile.hint_usage.get('performance_after_hint', 0) * 100)|round }}% accuracy after using hints
+                </p>
+                {% endif %}
+            </div>
+
+            <!-- Retry Patterns -->
+            <div style="padding: 1rem; background: var(--gray-50); border-radius: 8px;">
+                <h4 style="margin-bottom: 0.5rem;">Retry Patterns</h4>
+                <p style="font-size: 2rem; font-weight: 700; color: var(--danger);">
+                    {{ profile.retry_patterns.get('total_retries', 0) }}
+                </p>
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    retries on {{ profile.retry_patterns.get('questions_with_retries', 0) }} questions
+                </p>
+                {% if profile.retry_patterns.get('success_after_retry') is not none %}
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    {{ (profile.retry_patterns.get('success_after_retry', 0) * 100)|round }}% success after retry
+                </p>
+                {% endif %}
+            </div>
+
+            <!-- Time Patterns -->
+            <div style="padding: 1rem; background: var(--gray-50); border-radius: 8px;">
+                <h4 style="margin-bottom: 0.5rem;">Time Analysis</h4>
+                <p style="font-size: 2rem; font-weight: 700; color: var(--primary);">
+                    {{ profile.time_patterns.get('avg_time_per_question', 0)|round(1) }}s
+                </p>
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    average time per question
+                </p>
+                {% if profile.time_patterns.get('rush_detection', false) %}
+                <p style="color: var(--danger); font-size: 0.875rem;">
+                    You might be rushing! Take more time to read questions carefully.
+                </p>
+                {% endif %}
+                {% if profile.time_patterns.get('pause_count', 0) > 5 %}
+                <p style="color: var(--gray-500); font-size: 0.875rem;">
+                    {{ profile.time_patterns.get('pause_count', 0) }} significant pauses detected
+                </p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Performance by Quiz Type/Category -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Performance by Quiz Category</h2>
+    </div>
+
+    {% if quiz_type_performance %}
+    <div style="padding: 1rem;">
+        {% for qt in quiz_type_performance %}
+        <div style="margin-bottom: 1rem;">
+            <div class="flex flex-between mb-1">
+                <span>
+                    <span class="badge badge-primary">{{ qt.type }}</span>
+                    <span style="color: var(--gray-500); font-size: 0.875rem; margin-left: 0.5rem;">{{ qt.attempts }} attempts</span>
+                </span>
+                <span style="font-weight: 600;">{{ qt.accuracy }}%</span>
+            </div>
+            <div class="progress-bar" style="width: 100%; height: 10px;">
+                <div class="progress-fill" style="width: {{ qt.accuracy }}%; background: {% if qt.accuracy >= 80 %}var(--secondary){% elif qt.accuracy >= 50 %}var(--warning){% else %}var(--danger){% endif %};"></div>
+            </div>
+            <small style="color: var(--gray-500);">{{ qt.total_score }}/{{ qt.total_max }} points</small>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <p>Complete quizzes to see your performance by category.</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Performance by Difficulty -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Performance by Difficulty</h2>
+    </div>
+
+    <div class="grid grid-5" style="gap: 0.5rem;">
+        {% for level in range(1, 6) %}
+        <div style="text-align: center; padding: 1rem; background: var(--gray-50); border-radius: 8px;">
+            <div style="font-size: 0.875rem; color: var(--gray-500);">Level {{ level }}</div>
+            <div style="font-size: 1.5rem; font-weight: 700;">
+                {% if profile.problem_solving.by_difficulty.get(level) is not none %}
+                    {{ (profile.problem_solving.by_difficulty.get(level, 0) * 100)|round }}%
+                {% else %}
+                    -
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Learning Path Recommendations -->
+{% if recommendations %}
+<div class="card mt-2" style="border-left: 4px solid var(--primary);">
+    <div class="card-header">
+        <h2 class="card-title" style="color: var(--primary);">📚 Recommended for You</h2>
+    </div>
+    <div style="padding: 0;">
+        {% for rec in recommendations %}
+        <div style="padding: 1rem; border-bottom: 1px solid var(--gray-200);">
+            <div class="flex flex-between flex-center">
+                <div>
+                    <strong>{{ rec.title }}</strong>
+                    <span class="badge badge-{% if rec.priority == 'high' %}danger{% elif rec.priority == 'medium' %}warning{% else %}secondary{% endif %}" style="margin-left: 0.5rem;">
+                        {{ rec.priority }}
+                    </span>
+                </div>
+                {% if rec.type == 'retry' and rec.quiz %}
+                <form method="POST" action="{{ url_for('start_quiz', quiz_id=rec.quiz.id) }}" style="display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-primary">Start Quiz</button>
+                </form>
+                {% endif %}
+            </div>
+            <p style="margin: 0.5rem 0 0 0; color: var(--gray-600); font-size: 0.875rem;">
+                {{ rec.description }}
+            </p>
+            {% if rec.type == 'concept_focus' and rec.quizzes %}
+            <div style="margin-top: 0.5rem;">
+                <span style="font-size: 0.75rem; color: var(--gray-500);">Related quizzes:</span>
+                {% for quiz in rec.quizzes %}
+                <form method="POST" action="{{ url_for('start_quiz', quiz_id=quiz.id) }}" style="display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-secondary" style="margin-left: 0.25rem;">{{ quiz.title }}</button>
+                </form>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Strong & Weak Concepts -->
+<div class="grid grid-2 mt-2">
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title" style="color: var(--secondary);">Strong Concepts</h2>
+        </div>
+        {% if profile.concept_mastery.get('strong_concepts') %}
+            <ul style="list-style: none;">
+                {% for concept in profile.concept_mastery.get('strong_concepts', []) %}
+                <li style="padding: 0.5rem; background: var(--success-bg, #D1FAE5); border-radius: 4px; margin-bottom: 0.5rem;">
+                    {{ concept }}
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p style="color: var(--gray-500);">Keep practicing to master more concepts!</p>
+        {% endif %}
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title" style="color: var(--danger);">Areas to Improve</h2>
+        </div>
+        {% if profile.concept_mastery.get('weak_concepts') %}
+            <ul style="list-style: none;">
+                {% for concept in profile.concept_mastery.get('weak_concepts', []) %}
+                <li style="padding: 0.5rem; background: var(--danger-bg, #FEE2E2); border-radius: 4px; margin-bottom: 0.5rem;">
+                    {{ concept }}
+                </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p style="color: var(--gray-500);">No weak areas identified yet. Great job!</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Recent Activity -->
+<div class="card mt-2">
+    <div class="card-header">
+        <h2 class="card-title">Recent Activity</h2>
+    </div>
+
+    {% if attempts %}
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Quiz</th>
+                    <th>Score</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for attempt in attempts[:10] %}
+                <tr>
+                    <td>{{ attempt.quiz.title }}</td>
+                    <td>
+                        {% if attempt.score is not none %}
+                            {{ ((attempt.score / attempt.max_score) * 100)|round(1) }}%
+                        {% else %}
+                            -
+                        {% endif %}
+                    </td>
+                    <td>{{ attempt.started_at.strftime('%Y-%m-%d') }}</td>
+                    <td>
+                        <span class="badge badge-{% if attempt.status == 'completed' %}success{% elif attempt.status == 'in_progress' %}warning{% else %}danger{% endif %}">
+                            {{ attempt.status }}
+                        </span>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <div class="empty-state">
+            <p>No quiz attempts yet.</p>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Chart.js Script -->
+{% if attempts and attempts|length > 1 %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const ctx = document.getElementById('progressChart');
+    if (!ctx) return;
+
+    // Prepare data from attempts (reversed to show oldest first)
+    const attemptData = [
+        {% for attempt in attempts|reverse %}
+        {% if attempt.score is not none and attempt.max_score is not none and attempt.max_score > 0 %}
+        {
+            date: '{{ attempt.started_at.strftime("%m/%d") }}',
+            quiz: '{{ attempt.quiz.title|truncate(20) }}',
+            score: {{ ((attempt.score / attempt.max_score) * 100)|round(1) }}
+        },
+        {% endif %}
+        {% endfor %}
+    ].slice(-10);  // Last 10 attempts
+
+    if (attemptData.length < 2) return;
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: attemptData.map(d => d.date),
+            datasets: [{
+                label: 'Score %',
+                data: attemptData.map(d => d.score),
+                borderColor: '#6366F1',
+                backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 6,
+                pointHoverRadius: 8,
+                pointBackgroundColor: '#6366F1'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                },
+                tooltip: {
+                    callbacks: {
+                        title: function(context) {
+                            return attemptData[context[0].dataIndex].quiz;
+                        },
+                        label: function(context) {
+                            return 'Score: ' + context.parsed.y + '%';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 100,
+                    ticks: {
+                        callback: function(value) {
+                            return value + '%';
+                        }
+                    }
+                }
+            }
+        }
+    });
+});
+</script>
+{% endif %}
+{% endblock %}

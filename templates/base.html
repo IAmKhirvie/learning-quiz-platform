@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>{% block title %}Learning Quiz Platform{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        /* Toast Notification Styles */
+        .toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 400px;
+        }
+
+        .toast {
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px var(--shadow-color, rgba(0, 0, 0, 0.15));
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            animation: slideIn 0.3s ease-out;
+            position: relative;
+            background: var(--bg-card);
+            border-left: 4px solid;
+        }
+
+        .toast.success {
+            border-left-color: var(--secondary);
+            background: var(--success-bg, #ecfdf5);
+        }
+
+        .toast.error {
+            border-left-color: var(--danger);
+            background: var(--danger-bg, #fef2f2);
+        }
+
+        .toast.warning {
+            border-left-color: var(--warning);
+            background: var(--warning-bg, #fffbeb);
+        }
+
+        .toast.info {
+            border-left-color: var(--primary);
+            background: var(--info-bg, #eff6ff);
+        }
+
+        .toast-icon {
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+
+        .toast.success .toast-icon::before { content: "✓"; color: #10b981; }
+        .toast.error .toast-icon::before { content: "✕"; color: #ef4444; }
+        .toast.warning .toast-icon::before { content: "⚠"; color: #f59e0b; }
+        .toast.info .toast-icon::before { content: "ℹ"; color: #3b82f6; }
+
+        .toast-content {
+            flex: 1;
+        }
+
+        .toast-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: var(--text-primary);
+        }
+
+        .toast-message {
+            color: var(--text-secondary);
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .toast-close {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: none;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            padding: 4px;
+            line-height: 1;
+        }
+
+        .toast-close:hover {
+            color: var(--text-primary);
+        }
+
+        .toast-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 3px;
+            background: currentColor;
+            opacity: 0.3;
+            animation: progress linear forwards;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+        }
+
+        @keyframes progress {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.8);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #e5e7eb;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Error state styling for forms */
+        .field-error {
+            color: #ef4444;
+            font-size: 12px;
+            margin-top: 4px;
+        }
+
+        input.has-error,
+        select.has-error,
+        textarea.has-error {
+            border-color: #ef4444;
+        }
+
+        /* Theme Button */
+        .theme-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+        }
+        .theme-btn:hover {
+            background: var(--primary-bg);
+            color: var(--primary);
+        }
+
+        /* Theme Modal */
+        .theme-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 10000;
+            justify-content: center;
+            align-items: center;
+        }
+        .theme-modal.active {
+            display: flex;
+        }
+        .theme-modal-content {
+            background: var(--bg-card);
+            border-radius: 16px;
+            padding: 1.5rem;
+            width: 90%;
+            max-width: 400px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+        }
+        .theme-modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+        .theme-modal-header h3 {
+            margin: 0;
+            font-size: 1.25rem;
+            color: var(--text-primary);
+        }
+        .theme-close {
+            background: transparent;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+        }
+        .theme-close:hover {
+            background: var(--gray-100);
+        }
+        .theme-section {
+            margin-bottom: 1.5rem;
+        }
+        .theme-section h4 {
+            margin: 0 0 0.75rem 0;
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .theme-colors {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.5rem;
+        }
+        .color-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border: 2px solid var(--border-color);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+        .color-btn:hover {
+            border-color: var(--btn-color);
+        }
+        .color-btn.active {
+            border-color: var(--btn-color);
+            background: var(--primary-bg);
+        }
+        .color-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--btn-color);
+        }
+        .mode-toggle {
+            display: flex;
+            gap: 0.5rem;
+        }
+        .mode-btn {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            background: var(--bg-secondary);
+            border: 2px solid var(--border-color);
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+        .mode-btn:hover {
+            border-color: var(--primary);
+        }
+        .mode-btn.active {
+            border-color: var(--primary);
+            background: var(--primary-bg);
+            color: var(--primary);
+        }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="loading-spinner"></div>
+    </div>
+
+    <nav class="navbar">
+        <div class="nav-brand">
+            <a href="{{ url_for('index') }}" style="display: flex; align-items: center; gap: 0.5rem;">
+                <img src="{{ url_for('static', filename='images/ican-logo.png') }}" alt="ICAN" style="height: 32px; width: auto;">
+                <span>Learning Quiz Platform</span>
+            </a>
+        </div>
+        <div class="nav-links">
+            {% if current_user.is_authenticated %}
+                <span class="nav-user">{{ current_user.name }} ({{ current_user.role }})</span>
+                {% if current_user.is_teacher() %}
+                    <a href="{{ url_for('teacher_dashboard') }}">Dashboard</a>
+                {% else %}
+                    <a href="{{ url_for('student_dashboard') }}">Dashboard</a>
+                {% endif %}
+                <a href="{{ url_for('logout') }}" class="btn-logout">Logout</a>
+            {% else %}
+                <a href="{{ url_for('login') }}">Login</a>
+            {% endif %}
+            <!-- Theme Settings Button -->
+            <button onclick="openThemeModal()" class="theme-btn" title="Theme Settings">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+                </svg>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Theme Settings Modal -->
+    <div id="theme-modal" class="theme-modal" onclick="if(event.target===this)closeThemeModal()">
+        <div class="theme-modal-content">
+            <div class="theme-modal-header">
+                <h3>Theme Settings</h3>
+                <button onclick="closeThemeModal()" class="theme-close">&times;</button>
+            </div>
+
+            <div class="theme-section">
+                <h4>Color Theme</h4>
+                <div class="theme-colors">
+                    <button class="color-btn" data-theme="purple" style="--btn-color: #4F46E5;" onclick="setTheme('purple')">
+                        <span class="color-dot"></span> Purple
+                    </button>
+                    <button class="color-btn" data-theme="blue" style="--btn-color: #2563EB;" onclick="setTheme('blue')">
+                        <span class="color-dot"></span> Blue
+                    </button>
+                    <button class="color-btn" data-theme="green" style="--btn-color: #059669;" onclick="setTheme('green')">
+                        <span class="color-dot"></span> Green
+                    </button>
+                    <button class="color-btn" data-theme="orange" style="--btn-color: #EA580C;" onclick="setTheme('orange')">
+                        <span class="color-dot"></span> Orange
+                    </button>
+                    <button class="color-btn" data-theme="pink" style="--btn-color: #DB2777;" onclick="setTheme('pink')">
+                        <span class="color-dot"></span> Pink
+                    </button>
+                    <button class="color-btn" data-theme="teal" style="--btn-color: #0D9488;" onclick="setTheme('teal')">
+                        <span class="color-dot"></span> Teal
+                    </button>
+                    <button class="color-btn" data-theme="red" style="--btn-color: #DC2626;" onclick="setTheme('red')">
+                        <span class="color-dot"></span> Red
+                    </button>
+                </div>
+            </div>
+
+            <div class="theme-section">
+                <h4>Mode</h4>
+                <div class="mode-toggle">
+                    <button class="mode-btn" data-mode="light" onclick="setMode('light')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="5"></circle>
+                            <line x1="12" y1="1" x2="12" y2="3"></line>
+                            <line x1="12" y1="21" x2="12" y2="23"></line>
+                            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                            <line x1="1" y1="12" x2="3" y2="12"></line>
+                            <line x1="21" y1="12" x2="23" y2="12"></line>
+                            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                        </svg>
+                        Light
+                    </button>
+                    <button class="mode-btn" data-mode="dark" onclick="setMode('dark')">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                        Dark
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-messages">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        <p>Learning Quiz Platform</p>
+    </footer>
+
+    <script>
+        // ==================== TOAST NOTIFICATION SYSTEM ====================
+        const Toast = {
+            container: null,
+
+            init() {
+                this.container = document.getElementById('toast-container');
+            },
+
+            show(message, type = 'info', title = null, duration = 5000) {
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+
+                const titleText = title || this.getDefaultTitle(type);
+
+                toast.innerHTML = `
+                    <span class="toast-icon"></span>
+                    <div class="toast-content">
+                        <div class="toast-title">${this.escapeHtml(titleText)}</div>
+                        <div class="toast-message">${this.escapeHtml(message)}</div>
+                    </div>
+                    <button class="toast-close" onclick="Toast.close(this.parentElement)">&times;</button>
+                    ${duration > 0 ? `<div class="toast-progress" style="animation-duration: ${duration}ms"></div>` : ''}
+                `;
+
+                this.container.appendChild(toast);
+
+                if (duration > 0) {
+                    setTimeout(() => this.close(toast), duration);
+                }
+
+                return toast;
+            },
+
+            getDefaultTitle(type) {
+                const titles = {
+                    success: 'Success',
+                    error: 'Error',
+                    warning: 'Warning',
+                    info: 'Info'
+                };
+                return titles[type] || 'Notification';
+            },
+
+            close(toast) {
+                if (!toast || !toast.parentElement) return;
+
+                toast.style.animation = 'slideOut 0.3s ease-in forwards';
+                setTimeout(() => {
+                    if (toast.parentElement) {
+                        toast.parentElement.removeChild(toast);
+                    }
+                }, 300);
+            },
+
+            success(message, title = null) {
+                return this.show(message, 'success', title);
+            },
+
+            error(message, title = null) {
+                return this.show(message, 'error', title, 8000);
+            },
+
+            warning(message, title = null) {
+                return this.show(message, 'warning', title);
+            },
+
+            info(message, title = null) {
+                return this.show(message, 'info', title);
+            },
+
+            escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+        };
+
+        // ==================== LOADING OVERLAY ====================
+        const Loading = {
+            overlay: null,
+
+            init() {
+                this.overlay = document.getElementById('loading-overlay');
+            },
+
+            show() {
+                if (this.overlay) {
+                    this.overlay.classList.add('active');
+                }
+            },
+
+            hide() {
+                if (this.overlay) {
+                    this.overlay.classList.remove('active');
+                }
+            }
+        };
+
+        // ==================== ENHANCED FETCH WITH ERROR HANDLING ====================
+        const api = {
+            async request(url, options = {}) {
+                const defaults = {
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    credentials: 'same-origin'
+                };
+
+                // Add CSRF token if available
+                const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content ||
+                                  document.querySelector('input[name="csrf_token"]')?.value;
+                if (csrfToken) {
+                    defaults.headers['X-CSRFToken'] = csrfToken;
+                }
+
+                const config = { ...defaults, ...options };
+                if (options.headers) {
+                    config.headers = { ...defaults.headers, ...options.headers };
+                }
+
+                try {
+                    const response = await fetch(url, config);
+
+                    // Handle different response types
+                    if (response.ok) {
+                        const contentType = response.headers.get('content-type');
+                        if (contentType && contentType.includes('application/json')) {
+                            return await response.json();
+                        }
+                        return await response.text();
+                    }
+
+                    // Handle errors
+                    return this.handleError(response);
+
+                } catch (error) {
+                    console.error('API request failed:', error);
+                    Toast.error('Network error. Please check your connection.');
+                    throw error;
+                }
+            },
+
+            async handleError(response) {
+                const status = response.status;
+                let errorMessage = 'An unexpected error occurred.';
+                let errorData = null;
+
+                try {
+                    const contentType = response.headers.get('content-type');
+                    if (contentType && contentType.includes('application/json')) {
+                        errorData = await response.json();
+                        errorMessage = errorData.message || errorData.error || errorMessage;
+                    }
+                } catch (e) {
+                    console.warn('Could not parse error response:', e);
+                }
+
+                // Handle specific status codes
+                switch (status) {
+                    case 400:
+                        Toast.error(errorMessage, 'Invalid Request');
+                        break;
+                    case 401:
+                        Toast.error('Your session has expired. Redirecting to login...', 'Session Expired');
+                        setTimeout(() => {
+                            window.location.href = '/login';
+                        }, 2000);
+                        break;
+                    case 403:
+                        Toast.error('You do not have permission to perform this action.', 'Access Denied');
+                        this.redirectToDashboard();
+                        break;
+                    case 404:
+                        Toast.error('The requested resource was not found.', 'Not Found');
+                        this.redirectToDashboard();
+                        break;
+                    case 429:
+                        const retryAfter = errorData?.retry_after || 60;
+                        Toast.error(`Too many requests. Please wait ${retryAfter} seconds.`, 'Rate Limited');
+                        break;
+                    case 500:
+                    case 502:
+                    case 503:
+                        Toast.error('Server error. Please try again later.', 'Server Error');
+                        this.redirectToDashboard();
+                        break;
+                    default:
+                        Toast.error(errorMessage);
+                }
+
+                throw new Error(errorMessage);
+            },
+
+            redirectToDashboard() {
+                setTimeout(() => {
+                    // Check if user is authenticated and redirect accordingly
+                    const isTeacher = document.body.dataset.userRole === 'teacher';
+                    const isStudent = document.body.dataset.userRole === 'student';
+
+                    if (isTeacher) {
+                        window.location.href = '/teacher/dashboard';
+                    } else if (isStudent) {
+                        window.location.href = '/student/dashboard';
+                    } else {
+                        window.location.href = '/';
+                    }
+                }, 2000);
+            },
+
+            get(url) {
+                return this.request(url, { method: 'GET' });
+            },
+
+            post(url, data) {
+                return this.request(url, {
+                    method: 'POST',
+                    body: JSON.stringify(data)
+                });
+            },
+
+            put(url, data) {
+                return this.request(url, {
+                    method: 'PUT',
+                    body: JSON.stringify(data)
+                });
+            },
+
+            delete(url) {
+                return this.request(url, { method: 'DELETE' });
+            }
+        };
+
+        // ==================== FORM VALIDATION HELPERS ====================
+        const FormValidator = {
+            showError(input, message) {
+                input.classList.add('has-error');
+                const errorEl = document.createElement('div');
+                errorEl.className = 'field-error';
+                errorEl.textContent = message;
+
+                // Remove existing error
+                const existingError = input.parentElement.querySelector('.field-error');
+                if (existingError) {
+                    existingError.remove();
+                }
+
+                input.parentElement.appendChild(errorEl);
+            },
+
+            clearError(input) {
+                input.classList.remove('has-error');
+                const errorEl = input.parentElement.querySelector('.field-error');
+                if (errorEl) {
+                    errorEl.remove();
+                }
+            },
+
+            clearAllErrors(form) {
+                form.querySelectorAll('.has-error').forEach(el => el.classList.remove('has-error'));
+                form.querySelectorAll('.field-error').forEach(el => el.remove());
+            },
+
+            showErrors(errors) {
+                errors.forEach(error => {
+                    if (error.field) {
+                        const input = document.querySelector(`[name="${error.field}"]`);
+                        if (input) {
+                            this.showError(input, error.message);
+                        } else {
+                            Toast.error(error.message);
+                        }
+                    } else {
+                        Toast.error(error.message || error);
+                    }
+                });
+            }
+        };
+
+        // ==================== GLOBAL ERROR HANDLER ====================
+        window.addEventListener('error', function(event) {
+            console.error('Uncaught error:', event.error);
+            // Don't show toast for script errors to avoid spam
+        });
+
+        window.addEventListener('unhandledrejection', function(event) {
+            console.error('Unhandled promise rejection:', event.reason);
+            // Only show toast if it's not already handled
+            if (event.reason && !event.reason._handled) {
+                // Toast.error('An unexpected error occurred.');
+            }
+        });
+
+        // ==================== INITIALIZATION ====================
+        document.addEventListener('DOMContentLoaded', function() {
+            Toast.init();
+            Loading.init();
+
+            // Convert flash messages to toasts
+            const flashMessages = document.querySelectorAll('.flash');
+            flashMessages.forEach(flash => {
+                const type = flash.classList.contains('flash-success') ? 'success' :
+                            flash.classList.contains('flash-error') ? 'error' :
+                            flash.classList.contains('flash-warning') ? 'warning' : 'info';
+                Toast.show(flash.textContent, type);
+                flash.remove();
+            });
+
+            // Remove the flash-messages container if empty
+            const flashContainer = document.querySelector('.flash-messages');
+            if (flashContainer && flashContainer.children.length === 0) {
+                flashContainer.remove();
+            }
+        });
+
+        // Make utilities globally available
+        window.Toast = Toast;
+        window.Loading = Loading;
+        window.api = api;
+        window.FormValidator = FormValidator;
+
+        // ==================== THEME SYSTEM ====================
+        const ThemeManager = {
+            init() {
+                // Load saved preferences
+                const savedTheme = localStorage.getItem('theme') || 'purple';
+                const savedMode = localStorage.getItem('mode') || 'light';
+
+                this.applyTheme(savedTheme);
+                this.applyMode(savedMode);
+                this.updateUI();
+            },
+
+            applyTheme(theme) {
+                const root = document.documentElement;
+                // Remove any existing theme
+                root.removeAttribute('data-theme');
+                // Apply new theme (purple is default, so no attribute needed)
+                if (theme !== 'purple') {
+                    root.setAttribute('data-theme', theme);
+                }
+                localStorage.setItem('theme', theme);
+            },
+
+            applyMode(mode) {
+                const root = document.documentElement;
+                if (mode === 'dark') {
+                    root.setAttribute('data-mode', 'dark');
+                } else {
+                    root.removeAttribute('data-mode');
+                }
+                localStorage.setItem('mode', mode);
+            },
+
+            updateUI() {
+                const theme = localStorage.getItem('theme') || 'purple';
+                const mode = localStorage.getItem('mode') || 'light';
+
+                // Update color buttons
+                document.querySelectorAll('.color-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.theme === theme);
+                });
+
+                // Update mode buttons
+                document.querySelectorAll('.mode-btn').forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.mode === mode);
+                });
+            }
+        };
+
+        function openThemeModal() {
+            document.getElementById('theme-modal').classList.add('active');
+            ThemeManager.updateUI();
+        }
+
+        function closeThemeModal() {
+            document.getElementById('theme-modal').classList.remove('active');
+        }
+
+        function setTheme(theme) {
+            ThemeManager.applyTheme(theme);
+            ThemeManager.updateUI();
+        }
+
+        function setMode(mode) {
+            ThemeManager.applyMode(mode);
+            ThemeManager.updateUI();
+        }
+
+        // Initialize theme on page load
+        ThemeManager.init();
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>
